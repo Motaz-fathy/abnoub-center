@@ -37,6 +37,10 @@ const ENV_KEYS = [
   "GCS_KEY_PREFIX",
   "GCS_SERVICE_ACCOUNT_JSON",
   "GOOGLE_APPLICATION_CREDENTIALS",
+  "SUPABASE_URL",
+  "SUPABASE_SERVICE_ROLE_KEY",
+  "SUPABASE_STORAGE_BUCKET",
+  "SUPABASE_KEY_PREFIX",
   "UPLOADS_DIR",
   "VERCEL",
 ] as const;
@@ -75,6 +79,7 @@ describe("cloud object storage & files helpers", () => {
   });
 
   afterEach(() => {
+    vi.unstubAllGlobals();
     vi.doUnmock("@aws-sdk/client-s3");
     vi.doUnmock("@google-cloud/storage");
     vi.resetModules();
@@ -109,6 +114,12 @@ describe("cloud object storage & files helpers", () => {
       delete process.env.R2_BUCKET;
       process.env.GCS_BUCKET = "my-gcs-bucket";
       expect(resolveStorageProvider()).toBe("gcs");
+
+      delete process.env.GCS_BUCKET;
+      process.env.SUPABASE_URL = "https://example.supabase.co";
+      process.env.SUPABASE_STORAGE_BUCKET = "abnoub-files";
+      process.env.SUPABASE_SERVICE_ROLE_KEY = "sb-service-role-key";
+      expect(resolveStorageProvider()).toBe("supabase");
     });
 
     it("honors explicit STORAGE_PROVIDER and rejects unknown values", () => {
@@ -120,6 +131,9 @@ describe("cloud object storage & files helpers", () => {
 
       process.env.STORAGE_PROVIDER = "s3";
       expect(resolveStorageProvider()).toBe("s3");
+
+      process.env.STORAGE_PROVIDER = "supabase";
+      expect(resolveStorageProvider()).toBe("supabase");
 
       process.env.STORAGE_PROVIDER = "local";
       expect(resolveStorageProvider()).toBe("local");
@@ -174,6 +188,20 @@ describe("cloud object storage & files helpers", () => {
       await expect(getStorageAdapter()).rejects.toThrow(StorageConfigError);
 
       process.env.GCS_SERVICE_ACCOUNT_JSON = "not-valid-json";
+      await expect(getStorageAdapter()).rejects.toThrow(StorageConfigError);
+    });
+
+    it("fails loudly for supabase when URL, key, or bucket are missing or invalid", async () => {
+      process.env.STORAGE_PROVIDER = "supabase";
+      await expect(getStorageAdapter()).rejects.toThrow(StorageConfigError);
+
+      process.env.SUPABASE_URL = "not-a-url";
+      await expect(getStorageAdapter()).rejects.toThrow(StorageConfigError);
+
+      process.env.SUPABASE_URL = "https://proj.supabase.co";
+      await expect(getStorageAdapter()).rejects.toThrow(StorageConfigError);
+
+      process.env.SUPABASE_SERVICE_ROLE_KEY = "service-key";
       await expect(getStorageAdapter()).rejects.toThrow(StorageConfigError);
     });
   });
@@ -396,6 +424,110 @@ describe("cloud object storage & files helpers", () => {
         projectId: "abnoub-proj",
         credentials: saPayload,
       });
+    });
+  });
+
+  describe("Supabase Storage REST adapter (mocked fetch)", () => {
+    it("handles putObject, getObjectStream, getObject, 404/400 StorageNotFoundError, and deleteObject", async () => {
+      const store = new Map<string, { body: Buffer; contentType?: string }>();
+      const calls: { url: string; method: string; headers: Record<string, string> }[] = [];
+
+      const fetchMock = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+        const url = String(input);
+        const method = init?.method ?? "GET";
+        const headers = (init?.headers ?? {}) as Record<string, string>;
+        calls.push({ url, method, headers });
+
+        if (method === "POST") {
+          const prefix = "https://proj.supabase.co/storage/v1/object/abnoub-files/";
+          expect(url.startsWith(prefix)).toBe(true);
+          const objectKey = decodeURIComponent(url.slice(prefix.length));
+          const rawBody = init?.body as Uint8Array;
+          store.set(objectKey, {
+            body: Buffer.from(rawBody),
+            contentType: headers["Content-Type"],
+          });
+          return new Response(JSON.stringify({ Key: `abnoub-files/${objectKey}` }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+
+        if (method === "GET") {
+          const prefix = "https://proj.supabase.co/storage/v1/object/authenticated/abnoub-files/";
+          expect(url.startsWith(prefix)).toBe(true);
+          const objectKey = decodeURIComponent(url.slice(prefix.length));
+          const found = store.get(objectKey);
+          if (!found) {
+            return new Response(
+              JSON.stringify({ statusCode: "404", error: "not_found", message: "Object not found" }),
+              { status: 400, headers: { "Content-Type": "application/json" } },
+            );
+          }
+          return new Response(new Uint8Array(found.body), {
+            status: 200,
+            headers: { "Content-Type": found.contentType ?? "application/octet-stream" },
+          });
+        }
+
+        if (method === "DELETE") {
+          expect(url).toBe("https://proj.supabase.co/storage/v1/object/abnoub-files");
+          const payload = JSON.parse(String(init?.body ?? "{}")) as { prefixes?: string[] };
+          for (const key of payload.prefixes ?? []) {
+            store.delete(key);
+          }
+          return new Response(JSON.stringify([]), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          });
+        }
+
+        return new Response("Unexpected", { status: 500 });
+      });
+
+      vi.stubGlobal("fetch", fetchMock);
+
+      process.env.STORAGE_PROVIDER = "supabase";
+      process.env.SUPABASE_URL = "https://proj.supabase.co/";
+      process.env.SUPABASE_STORAGE_BUCKET = "abnoub-files";
+      process.env.SUPABASE_SERVICE_ROLE_KEY = "sb-secret-key";
+      process.env.SUPABASE_KEY_PREFIX = "/uploads/";
+
+      const adapter = await getStorageAdapter();
+      expect(adapter.provider).toBe("supabase");
+
+      const body = Buffer.from("%PDF-1.6\nsupabase-rest");
+      await adapter.putObject({ key: "doc 1.pdf", body, contentType: "application/pdf" });
+      expect(store.has("uploads/doc 1.pdf")).toBe(true);
+      expect(calls[0]).toMatchObject({
+        url: "https://proj.supabase.co/storage/v1/object/abnoub-files/uploads/doc%201.pdf",
+        method: "POST",
+        headers: {
+          Authorization: "Bearer sb-secret-key",
+          apikey: "sb-secret-key",
+          "Content-Type": "application/pdf",
+          "x-upsert": "true",
+        },
+      });
+
+      const streamed = await drainWebStream(await adapter.getObjectStream("doc 1.pdf"));
+      expect(streamed.equals(body)).toBe(true);
+
+      const got = await adapter.getObject("doc 1.pdf");
+      expect(got.equals(body)).toBe(true);
+
+      await adapter.deleteObject("doc 1.pdf");
+      expect(store.has("uploads/doc 1.pdf")).toBe(false);
+
+      // 400 with not_found payload maps to StorageNotFoundError
+      await expect(adapter.getObjectStream("doc 1.pdf")).rejects.toThrow(StorageNotFoundError);
+      await expect(adapter.getObject("doc 1.pdf")).rejects.toThrow(StorageNotFoundError);
+
+      // Direct HTTP 404 also maps to StorageNotFoundError, and deleteObject ignores 404
+      fetchMock.mockResolvedValueOnce(new Response("Not found", { status: 404 }));
+      await expect(adapter.getObjectStream("missing.pdf")).rejects.toThrow(StorageNotFoundError);
+      fetchMock.mockResolvedValueOnce(new Response("Not found", { status: 404 }));
+      await expect(adapter.deleteObject("missing.pdf")).resolves.toBeUndefined();
     });
   });
 

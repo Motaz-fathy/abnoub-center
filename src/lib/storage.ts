@@ -3,7 +3,7 @@ import fsPromises from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
 
-export type StorageProvider = "s3" | "r2" | "gcs" | "local";
+export type StorageProvider = "s3" | "r2" | "gcs" | "supabase" | "local";
 
 export interface StorageAdapter {
   readonly provider: StorageProvider;
@@ -30,7 +30,7 @@ export class StorageConfigError extends Error {
   }
 }
 
-const VALID_PROVIDERS = new Set<StorageProvider>(["s3", "r2", "gcs", "local"]);
+const VALID_PROVIDERS = new Set<StorageProvider>(["s3", "r2", "gcs", "supabase", "local"]);
 
 export function resolveStorageProvider(): StorageProvider {
   const explicit = process.env.STORAGE_PROVIDER?.trim().toLowerCase();
@@ -49,6 +49,13 @@ export function resolveStorageProvider(): StorageProvider {
   }
   if (process.env.GCS_BUCKET?.trim()) {
     return "gcs";
+  }
+  if (
+    process.env.SUPABASE_URL?.trim() &&
+    process.env.SUPABASE_STORAGE_BUCKET?.trim() &&
+    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()
+  ) {
+    return "supabase";
   }
   if (process.env.VERCEL === "1") {
     throw new StorageConfigError("إعدادات التخزين السحابي مفقودة في بيئة Vercel");
@@ -462,6 +469,134 @@ async function createGcsStorageAdapter(): Promise<StorageAdapter> {
   };
 }
 
+function createSupabaseStorageAdapter(): StorageAdapter {
+  const rawUrl = process.env.SUPABASE_URL?.trim();
+  if (!rawUrl) {
+    throw new StorageConfigError("عنوان مشروع Supabase (SUPABASE_URL) مفقود");
+  }
+  const baseUrl = rawUrl.replace(/\/+$/, "");
+  try {
+    new URL(baseUrl);
+  } catch {
+    throw new StorageConfigError("صيغة عنوان Supabase (SUPABASE_URL) غير صالحة");
+  }
+
+  const rawServiceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  if (!rawServiceRoleKey) {
+    throw new StorageConfigError("مفتاح خدمة Supabase (SUPABASE_SERVICE_ROLE_KEY) مفقود");
+  }
+  const serviceRoleKey: string = rawServiceRoleKey;
+
+  const bucket = process.env.SUPABASE_STORAGE_BUCKET?.trim();
+  if (!bucket) {
+    throw new StorageConfigError("اسم حاوية Supabase Storage (SUPABASE_STORAGE_BUCKET) مفقود");
+  }
+
+  const keyPrefix = normalizeKeyPrefix(process.env.SUPABASE_KEY_PREFIX);
+  const encodedBucket = encodeURIComponent(bucket);
+
+  function formatObjectKey(key: string): {
+    safeKey: string;
+    fullKey: string;
+    encodedKey: string;
+  } {
+    const safeKey = sanitizeStorageKey(key);
+    const fullKey = `${keyPrefix}${safeKey}`;
+    const encodedKey = fullKey.split("/").map(encodeURIComponent).join("/");
+    return { safeKey, fullKey, encodedKey };
+  }
+
+  async function isSupabaseNotFoundResponse(res: Response): Promise<boolean> {
+    if (res.status === 404) return true;
+    if (res.status === 400) {
+      const bodyText = await res.text().catch(() => "");
+      return (
+        bodyText.includes("not_found") ||
+        bodyText.includes('"404"') ||
+        bodyText.includes("Object not found")
+      );
+    }
+    return false;
+  }
+
+  async function fetchSupabaseStream(
+    safeKey: string,
+    encodedKey: string,
+  ): Promise<ReadableStream<Uint8Array>> {
+    const res = await fetch(
+      `${baseUrl}/storage/v1/object/authenticated/${encodedBucket}/${encodedKey}`,
+      {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${serviceRoleKey}`,
+          apikey: serviceRoleKey,
+        },
+      },
+    );
+
+    if (await isSupabaseNotFoundResponse(res)) {
+      throw new StorageNotFoundError(safeKey);
+    }
+    if (!res.ok || !res.body) {
+      throw new Error(`تعذر قراءة الملف من Supabase Storage (${res.status})`);
+    }
+    return res.body;
+  }
+
+  return {
+    provider: "supabase",
+    async putObject({ key, body, contentType }) {
+      const { encodedKey } = formatObjectKey(key);
+      const res = await fetch(`${baseUrl}/storage/v1/object/${encodedBucket}/${encodedKey}`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${serviceRoleKey}`,
+          apikey: serviceRoleKey,
+          "Content-Type": contentType,
+          "x-upsert": "true",
+        },
+        body: new Uint8Array(body),
+      });
+      if (!res.ok) {
+        throw new Error(`تعذر رفع الملف إلى Supabase Storage (${res.status})`);
+      }
+    },
+    async getObject(key) {
+      const { safeKey, encodedKey } = formatObjectKey(key);
+      const stream = await fetchSupabaseStream(safeKey, encodedKey);
+      const reader = stream.getReader();
+      const chunks: Buffer[] = [];
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        chunks.push(Buffer.from(value));
+      }
+      return Buffer.concat(chunks);
+    },
+    async getObjectStream(key) {
+      const { safeKey, encodedKey } = formatObjectKey(key);
+      return fetchSupabaseStream(safeKey, encodedKey);
+    },
+    async deleteObject(key) {
+      const { fullKey } = formatObjectKey(key);
+      const res = await fetch(`${baseUrl}/storage/v1/object/${encodedBucket}`, {
+        method: "DELETE",
+        headers: {
+          Authorization: `Bearer ${serviceRoleKey}`,
+          apikey: serviceRoleKey,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ prefixes: [fullKey] }),
+      });
+      if (res.ok) return;
+      if (await isSupabaseNotFoundResponse(res)) {
+        return;
+      }
+      throw new Error(`تعذر حذف الملف من Supabase Storage (${res.status})`);
+    },
+  };
+}
+
 export async function getStorageAdapter(): Promise<StorageAdapter> {
   const provider = resolveStorageProvider();
   if (provider === "local") {
@@ -469,6 +604,9 @@ export async function getStorageAdapter(): Promise<StorageAdapter> {
   }
   if (provider === "s3" || provider === "r2") {
     return createS3StorageAdapter(provider);
+  }
+  if (provider === "supabase") {
+    return createSupabaseStorageAdapter();
   }
   return createGcsStorageAdapter();
 }
