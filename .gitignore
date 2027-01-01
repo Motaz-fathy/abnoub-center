@@ -13,3 +13,6 @@ next-env.d.ts
 /test-results
 /data
 *.log
+
+.vercel
+.env*
