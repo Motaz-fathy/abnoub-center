@@ -1,5 +1,4 @@
 import type { LucideIcon } from "lucide-react";
-import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 
 interface StatCardProps {
@@ -11,31 +10,35 @@ interface StatCardProps {
 }
 
 const TONE_CLASSES: Record<NonNullable<StatCardProps["tone"]>, string> = {
-  default: "bg-primary/10 text-primary",
-  green: "bg-green-100 text-green-700 dark:bg-green-950 dark:text-green-400",
-  amber: "bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-400",
+  default: "bg-primary/8 text-primary",
+  green: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400",
+  amber: "bg-amber-500/12 text-amber-700 dark:text-amber-400",
   red: "bg-destructive/10 text-destructive",
-  blue: "bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-400",
+  blue: "bg-gold-soft text-gold",
 };
 
 export function StatCard({ icon: Icon, label, value, hint, tone = "default" }: StatCardProps) {
   return (
-    <Card className="py-0">
-      <CardContent className="flex items-start gap-2.5 p-3 sm:gap-3 sm:p-4">
-        <div
-          className={cn(
-            "flex size-8 shrink-0 items-center justify-center rounded-lg sm:size-10 [&_svg]:size-4 sm:[&_svg]:size-5",
-            TONE_CLASSES[tone],
-          )}
-        >
-          <Icon />
-        </div>
-        <div className="min-w-0">
-          <p className="text-muted-foreground text-sm">{label}</p>
-          <p className="text-lg font-bold sm:text-2xl">{value}</p>
-          {hint && <p className="text-muted-foreground mt-0.5 text-xs">{hint}</p>}
-        </div>
-      </CardContent>
-    </Card>
+    <div className="flex items-start justify-between gap-3 rounded-lg border border-border/90 bg-card p-4 shadow-[0_1px_2px_rgba(20,27,24,0.03)] transition-colors hover:border-border">
+      <div className="min-w-0 space-y-1">
+        <p className="text-xs font-medium text-muted-foreground">{label}</p>
+        <p className="text-xl font-semibold tracking-tight text-foreground tabular-nums sm:text-2xl">
+          {value}
+        </p>
+        {hint && (
+          <p className="truncate text-[11px] leading-relaxed text-muted-foreground">
+            {hint}
+          </p>
+        )}
+      </div>
+      <div
+        className={cn(
+          "flex size-9 shrink-0 items-center justify-center rounded-md [&_svg]:size-4",
+          TONE_CLASSES[tone],
+        )}
+      >
+        <Icon />
+      </div>
+    </div>
   );
 }

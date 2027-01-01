@@ -18,18 +18,20 @@ export function ErrorState({
     <div
       role="alert"
       className={cn(
-        "border-destructive/30 bg-destructive/5 flex flex-col items-center justify-center gap-3 rounded-lg border py-12 text-center",
+        "flex flex-col items-center justify-center gap-3 rounded-lg border border-destructive/25 bg-destructive/5 px-6 py-10 text-center",
         className,
       )}
     >
-      <div className="bg-destructive/10 text-destructive flex size-12 items-center justify-center rounded-full">
-        <AlertTriangle className="size-6" />
+      <div className="flex size-10 items-center justify-center rounded-lg bg-destructive/10 text-destructive">
+        <AlertTriangle className="size-4" />
       </div>
       <div className="space-y-1">
-        <p className="text-destructive font-semibold">{title}</p>
-        <p className="text-muted-foreground max-w-md text-sm">{description}</p>
+        <p className="text-sm font-semibold text-destructive">{title}</p>
+        <p className="max-w-md text-xs leading-relaxed text-muted-foreground">
+          {description}
+        </p>
       </div>
-      {action}
+      {action && <div className="pt-1">{action}</div>}
     </div>
   );
 }

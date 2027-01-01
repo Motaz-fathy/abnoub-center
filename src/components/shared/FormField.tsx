@@ -21,18 +21,22 @@ export function FormField({
   className,
 }: FormFieldProps) {
   return (
-    <div className={cn("grid gap-2", className)}>
-      <Label htmlFor={htmlFor}>
+    <div className={cn("grid gap-1.5", className)}>
+      <Label htmlFor={htmlFor} className="text-xs font-medium text-foreground/90">
         {label}
-        {required && <span className="text-destructive"> *</span>}
+        {required && (
+          <span className="ms-0.5 text-destructive" aria-hidden="true">
+            *
+          </span>
+        )}
       </Label>
       {children}
       {error ? (
-        <p role="alert" className="text-destructive text-sm">
+        <p role="alert" className="text-xs font-medium text-destructive">
           {error}
         </p>
       ) : hint ? (
-        <p className="text-muted-foreground text-sm">{hint}</p>
+        <p className="text-xs leading-relaxed text-muted-foreground">{hint}</p>
       ) : null}
     </div>
   );

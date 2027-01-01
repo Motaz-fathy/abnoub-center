@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -28,29 +28,36 @@ export function LoginForm() {
 
   async function onSubmit(values: LoginValues) {
     setServerError(null);
-    const res = await loginAction(values);
-    if (!res.ok) {
-      setServerError(res.error);
-      return;
+    try {
+      const res = await loginAction(values);
+      if (!res.ok) {
+        setServerError(res.error);
+        return;
+      }
+      router.push(res.data.mustChangePassword ? "/change-password" : "/");
+      router.refresh();
+    } catch {
+      setServerError(
+        "تم تحديث النظام مؤخراً — جاري تحديث الصفحة، يرجى المحاولة مرة أخرى.",
+      );
+      setTimeout(() => window.location.reload(), 1200);
     }
-    router.push(res.data.mustChangePassword ? "/change-password" : "/");
-    router.refresh();
   }
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="flex items-center gap-2 text-lg">
-          <LockKeyhole className="text-primary size-5" />
-          بيانات الدخول
+    <Card className="border-border/90 shadow-[0_2px_8px_rgba(20,27,24,0.04)]">
+      <CardHeader className="border-b border-border/60 pb-3">
+        <CardTitle className="flex items-center gap-2 text-sm font-semibold">
+          <LockKeyhole className="size-4 text-primary" />
+          <span>بيانات الدخول</span>
         </CardTitle>
       </CardHeader>
-      <CardContent>
+      <CardContent className="pt-4">
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
           {serverError && (
             <div
               role="alert"
-              className="border-destructive/30 bg-destructive/10 text-destructive rounded-md border p-3 text-sm"
+              className="rounded-md border border-destructive/25 bg-destructive/8 p-3 text-xs font-medium text-destructive"
             >
               {serverError}
             </div>
@@ -66,7 +73,7 @@ export function LoginForm() {
               id="username"
               dir="auto"
               autoComplete="username"
-              placeholder="admin"
+              placeholder="اسم المستخدم (عربي أو إنجليزي)"
               {...register("username")}
             />
           </FormField>
@@ -86,8 +93,8 @@ export function LoginForm() {
             />
           </FormField>
 
-          <Button type="submit" className="w-full" disabled={isSubmitting}>
-            {isSubmitting ? "جاري التحقق..." : "دخول"}
+          <Button type="submit" className="h-10 w-full font-medium" disabled={isSubmitting}>
+            {isSubmitting ? "جاري التحقق..." : "دخول إلى المنصة"}
           </Button>
         </form>
       </CardContent>

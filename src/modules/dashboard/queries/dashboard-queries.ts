@@ -1,5 +1,5 @@
 import Decimal from "decimal.js";
-import { and, eq, inArray, lt, ne, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, lt, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   budgetLines,
@@ -7,12 +7,14 @@ import {
   fiscalYears,
   items,
   members,
+  membershipCategories,
   paymentVouchers,
   receipts,
   stockBalances,
   stockDocuments,
   subscriptions,
   tasks,
+  users,
 } from "@/db/schema";
 import type { AuthSession } from "@/lib/auth";
 
@@ -22,6 +24,34 @@ export interface BudgetChartPoint {
   type: string;
   planned: number;
   actual: number;
+}
+
+export interface RecentTransactionItem {
+  id: string;
+  kind: "RECEIPT" | "VOUCHER";
+  number: string;
+  partyName: string;
+  amount: string;
+  date: string;
+  status: string;
+}
+
+export interface RecentMemberItem {
+  id: string;
+  fullName: string;
+  applicationNo: string;
+  categoryName: string;
+  status: string;
+  applicationDate: string;
+}
+
+export interface PendingTaskItem {
+  id: string;
+  title: string;
+  priority: string;
+  status: string;
+  dueAt: string | null;
+  assigneeName: string;
 }
 
 export interface DashboardWidgetsData {
@@ -58,10 +88,28 @@ export interface DashboardWidgetsData {
     show: boolean;
     count: number;
   };
+  membershipSummary: {
+    show: boolean;
+    total: number;
+    active: number;
+    pending: number;
+  };
   budgetChart: {
     show: boolean;
     fiscalYearName: string | null;
     items: BudgetChartPoint[];
+  };
+  recentTransactions: {
+    show: boolean;
+    items: RecentTransactionItem[];
+  };
+  recentMembers: {
+    show: boolean;
+    items: RecentMemberItem[];
+  };
+  pendingTasksList: {
+    show: boolean;
+    items: PendingTaskItem[];
   };
 }
 
@@ -76,7 +124,7 @@ function getCairoIsoDate(offsetDays = 0): string {
 }
 
 /**
- * Loads live dashboard metrics strictly filtered by the current user's server-side permissions.
+ * Loads live dashboard metrics & feeds strictly filtered by server-side permissions.
  * Enforces the hard invariant that ADMIN never receives operational/financial figures.
  */
 export async function getDashboardWidgetsQuery(
@@ -97,7 +145,7 @@ export async function getDashboardWidgetsQuery(
     .where(eq(fiscalYears.status, "OPEN"))
     .limit(1);
 
-  // 1. Pending Approvals (composed only from modules the user can approve/review)
+  // 1. Pending Approvals
   const canApproveMembers =
     perms.has("members.member.review") || perms.has("members.member.approve");
   const canApproveFinance =
@@ -152,10 +200,11 @@ export async function getDashboardWidgetsQuery(
     if (count > 0) pendingParts.push(`مخازن: ${count}`);
   }
 
-  // 2. My Open & Overdue Tasks
+  // 2. Tasks & Pending Tasks Feed
   const showTasks = perms.has("work.task.view");
   let myOpenTasks = 0;
   let myOverdueTasks = 0;
+  let pendingTasksList: PendingTaskItem[] = [];
   if (showTasks) {
     const myTaskRows = await db
       .select({ status: tasks.status, dueAt: tasks.dueAt })
@@ -167,7 +216,24 @@ export async function getDashboardWidgetsQuery(
         ),
       );
     myOpenTasks = myTaskRows.length;
-    myOverdueTasks = myTaskRows.filter((t) => t.dueAt && t.dueAt < todayIso).length;
+    myOverdueTasks = myTaskRows.filter(
+      (t) => t.dueAt && t.dueAt < todayIso,
+    ).length;
+
+    pendingTasksList = await db
+      .select({
+        id: tasks.id,
+        title: tasks.title,
+        priority: tasks.priority,
+        status: tasks.status,
+        dueAt: tasks.dueAt,
+        assigneeName: users.fullName,
+      })
+      .from(tasks)
+      .innerJoin(users, eq(users.id, tasks.assigneeId))
+      .where(inArray(tasks.status, ["NEW", "IN_PROGRESS"]))
+      .orderBy(desc(tasks.createdAt))
+      .limit(5);
   }
 
   // 3. Overdue Correspondence Letters
@@ -188,10 +254,14 @@ export async function getDashboardWidgetsQuery(
     overdueLettersCount = count;
   }
 
-  // 4. Today's Posted Receipts (Finance)
+  // 4. Today's Posted Receipts + Recent Financial Transactions
   const showTodayReceipts = perms.has("finance.receipt.view");
+  const showRecentTransactions =
+    perms.has("finance.receipt.view") || perms.has("finance.voucher.view");
   let todayReceiptsCount = 0;
   let todayReceiptsTotal = "0.00";
+  const recentTransactions: RecentTransactionItem[] = [];
+
   if (showTodayReceipts) {
     const todayRows = await db
       .select({ amount: receipts.amount })
@@ -203,7 +273,79 @@ export async function getDashboardWidgetsQuery(
       .toFixed(2);
   }
 
-  // 5. Low Stock Items (Warehouse)
+  if (showRecentTransactions) {
+    const [latestReceipts, latestVouchers] = await Promise.all([
+      perms.has("finance.receipt.view")
+        ? db
+            .select({
+              id: receipts.id,
+              number: receipts.number,
+              partyName: receipts.payerName,
+              amount: receipts.amount,
+              date: receipts.date,
+              status: receipts.status,
+              createdAt: receipts.createdAt,
+            })
+            .from(receipts)
+            .orderBy(desc(receipts.createdAt))
+            .limit(4)
+        : Promise.resolve([]),
+      perms.has("finance.voucher.view")
+        ? db
+            .select({
+              id: paymentVouchers.id,
+              number: paymentVouchers.number,
+              partyName: paymentVouchers.payee,
+              amount: paymentVouchers.amount,
+              date: paymentVouchers.date,
+              status: paymentVouchers.status,
+              createdAt: paymentVouchers.createdAt,
+            })
+            .from(paymentVouchers)
+            .orderBy(desc(paymentVouchers.createdAt))
+            .limit(4)
+        : Promise.resolve([]),
+    ]);
+
+    const merged = [
+      ...latestReceipts.map((r) => ({
+        id: r.id,
+        kind: "RECEIPT" as const,
+        number: r.number,
+        partyName: r.partyName,
+        amount: r.amount,
+        date: r.date,
+        status: r.status,
+        ts: r.createdAt.getTime(),
+      })),
+      ...latestVouchers.map((v) => ({
+        id: v.id,
+        kind: "VOUCHER" as const,
+        number: v.number,
+        partyName: v.partyName,
+        amount: v.amount,
+        date: v.date,
+        status: v.status,
+        ts: v.createdAt.getTime(),
+      })),
+    ]
+      .sort((a, b) => b.ts - a.ts)
+      .slice(0, 6);
+
+    for (const row of merged) {
+      recentTransactions.push({
+        id: row.id,
+        kind: row.kind,
+        number: row.number,
+        partyName: row.partyName,
+        amount: row.amount,
+        date: row.date,
+        status: row.status,
+      });
+    }
+  }
+
+  // 5. Low Stock Items
   const showLowStock = perms.has("warehouse.item.view");
   let lowStockCount = 0;
   if (showLowStock) {
@@ -218,63 +360,117 @@ export async function getDashboardWidgetsQuery(
       .where(eq(items.isActive, true))
       .groupBy(items.id, items.reorderLevel);
 
-    lowStockCount = itemRows.filter((row) => row.totalQty <= row.reorderLevel).length;
+    lowStockCount = itemRows.filter(
+      (row) => row.totalQty <= row.reorderLevel,
+    ).length;
   }
 
-  // 6. Expiring Memberships within 30 Days
-  const showExpiringMemberships = perms.has("members.member.view");
+  // 6. Memberships Summary, Expiring & Recent Registrations
+  const showMembers = perms.has("members.member.view");
   let expiringMembershipsCount = 0;
-  if (showExpiringMemberships) {
-    const latestSubs = await db
-      .select({
-        memberId: subscriptions.memberId,
-        maxEndsAt: sql<string>`max(${subscriptions.endsAt})`,
-      })
-      .from(subscriptions)
-      .innerJoin(members, eq(members.id, subscriptions.memberId))
-      .where(and(eq(members.status, "ACTIVE"), eq(subscriptions.status, "ACTIVE")))
-      .groupBy(subscriptions.memberId);
+  let totalMembers = 0;
+  let activeMembers = 0;
+  let pendingMembers = 0;
+  let recentMembers: RecentMemberItem[] = [];
+
+  if (showMembers) {
+    const [latestSubs, statusRows, latestMemberRows] = await Promise.all([
+      db
+        .select({
+          memberId: subscriptions.memberId,
+          maxEndsAt: sql<string>`max(${subscriptions.endsAt})`,
+        })
+        .from(subscriptions)
+        .innerJoin(members, eq(members.id, subscriptions.memberId))
+        .where(
+          and(eq(members.status, "ACTIVE"), eq(subscriptions.status, "ACTIVE")),
+        )
+        .groupBy(subscriptions.memberId),
+      db
+        .select({
+          status: members.status,
+          count: sql<number>`count(*)::int`,
+        })
+        .from(members)
+        .groupBy(members.status),
+      db
+        .select({
+          id: members.id,
+          fullName: members.fullName,
+          applicationNo: members.applicationNo,
+          categoryName: membershipCategories.nameAr,
+          status: members.status,
+          applicationDate: members.applicationDate,
+        })
+        .from(members)
+        .innerJoin(
+          membershipCategories,
+          eq(membershipCategories.id, members.categoryId),
+        )
+        .orderBy(desc(members.createdAt))
+        .limit(5),
+    ]);
 
     expiringMembershipsCount = latestSubs.filter(
       (s) => s.maxEndsAt >= todayIso && s.maxEndsAt <= in30DaysIso,
     ).length;
+
+    for (const r of statusRows) {
+      totalMembers += r.count;
+      if (r.status === "ACTIVE") activeMembers += r.count;
+      if (r.status === "PENDING" || r.status === "REVIEWED")
+        pendingMembers += r.count;
+    }
+
+    recentMembers = latestMemberRows;
   }
 
-  // 7. Budget Execution Chart (Planned vs Actual)
+  // 7. Budget Execution Chart
   const showBudgetChart = perms.has("finance.budget.view") && Boolean(openFy);
   const budgetItems: BudgetChartPoint[] = [];
 
   if (showBudgetChart && openFy) {
-    const lines = await db
-      .select({
-        id: budgetLines.id,
-        code: budgetLines.code,
-        name: budgetLines.name,
-        type: budgetLines.type,
-        plannedAmount: budgetLines.plannedAmount,
-      })
-      .from(budgetLines)
-      .where(and(eq(budgetLines.fiscalYearId, openFy.id), eq(budgetLines.isActive, true)));
-
-    const postedReceipts = await db
-      .select({ budgetLineId: receipts.budgetLineId, amount: receipts.amount })
-      .from(receipts)
-      .where(
-        and(
-          eq(receipts.fiscalYearId, openFy.id),
-          inArray(receipts.status, ["POSTED", "REVERSED"]),
+    const [lines, postedReceipts, paidVouchers] = await Promise.all([
+      db
+        .select({
+          id: budgetLines.id,
+          code: budgetLines.code,
+          name: budgetLines.name,
+          type: budgetLines.type,
+          plannedAmount: budgetLines.plannedAmount,
+        })
+        .from(budgetLines)
+        .where(
+          and(
+            eq(budgetLines.fiscalYearId, openFy.id),
+            eq(budgetLines.isActive, true),
+          ),
         ),
-      );
-
-    const paidVouchers = await db
-      .select({ budgetLineId: paymentVouchers.budgetLineId, amount: paymentVouchers.amount })
-      .from(paymentVouchers)
-      .where(
-        and(
-          eq(paymentVouchers.fiscalYearId, openFy.id),
-          inArray(paymentVouchers.status, ["PAID", "REVERSED"]),
+      db
+        .select({
+          budgetLineId: receipts.budgetLineId,
+          amount: receipts.amount,
+        })
+        .from(receipts)
+        .where(
+          and(
+            eq(receipts.fiscalYearId, openFy.id),
+            inArray(receipts.status, ["POSTED", "REVERSED"]),
+          ),
         ),
-      );
+      db
+        .select({
+          budgetLineId: paymentVouchers.budgetLineId,
+          amount: paymentVouchers.amount,
+        })
+        .from(paymentVouchers)
+        .where(
+          and(
+            eq(paymentVouchers.fiscalYearId, openFy.id),
+            inArray(paymentVouchers.status, ["PAID", "REVERSED"]),
+          ),
+        ),
+    ]);
 
     const incomeActualMap = new Map<string, Decimal>();
     for (const r of postedReceipts) {
@@ -295,7 +491,7 @@ export async function getDashboardWidgetsQuery(
           : (expenseActualMap.get(line.id) ?? new Decimal(0));
       budgetItems.push({
         code: line.code,
-        name: line.name.length > 22 ? `${line.name.slice(0, 22)}…` : line.name,
+        name: line.name.length > 20 ? `${line.name.slice(0, 20)}…` : line.name,
         type: line.type,
         planned: Number(new Decimal(line.plannedAmount).toFixed(2)),
         actual: Number(actualDec.toFixed(2)),
@@ -311,7 +507,7 @@ export async function getDashboardWidgetsQuery(
       hint:
         pendingParts.length > 0
           ? pendingParts.join(" • ")
-          : "لا توجد معاملات معلّقة حالياً",
+          : "لا توجد معاملات معلّقة",
     },
     myTasks: {
       show: showTasks,
@@ -332,13 +528,31 @@ export async function getDashboardWidgetsQuery(
       count: lowStockCount,
     },
     expiringMemberships: {
-      show: showExpiringMemberships,
+      show: showMembers,
       count: expiringMembershipsCount,
+    },
+    membershipSummary: {
+      show: showMembers,
+      total: totalMembers,
+      active: activeMembers,
+      pending: pendingMembers,
     },
     budgetChart: {
       show: showBudgetChart && budgetItems.length > 0,
       fiscalYearName: openFy?.name ?? null,
       items: budgetItems,
+    },
+    recentTransactions: {
+      show: showRecentTransactions,
+      items: recentTransactions,
+    },
+    recentMembers: {
+      show: showMembers,
+      items: recentMembers,
+    },
+    pendingTasksList: {
+      show: showTasks,
+      items: pendingTasksList,
     },
   };
 }
