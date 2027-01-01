@@ -18,6 +18,7 @@ import {
 import { writeAuditLog } from "@/lib/audit";
 import { BusinessRuleError, createAuthorizedAction, type ActionResult } from "@/lib/action-wrapper";
 import { changePasswordSchema, loginSchema } from "@/modules/admin/schemas/admin-schemas";
+import { normalizeUsername } from "@/lib/username";
 
 export async function loginAction(rawInput: unknown): Promise<ActionResult<{ mustChangePassword: boolean }>> {
   try {
@@ -32,7 +33,7 @@ export async function loginAction(rawInput: unknown): Promise<ActionResult<{ mus
     const [user] = await db
       .select()
       .from(users)
-      .where(eq(users.username, username.toLowerCase()));
+      .where(eq(users.username, normalizeUsername(username)));
 
     if (!user) {
       return { ok: false, error: "اسم المستخدم أو كلمة المرور غير صحيحة" };

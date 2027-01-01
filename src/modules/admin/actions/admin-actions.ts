@@ -7,10 +7,12 @@ import {
   permissions,
   rolePermissions,
   roles,
+  sessions,
   settings,
   userRoles,
   users,
 } from "@/db/schema";
+import type { DbTransaction } from "@/db";
 import { hashPassword } from "@/lib/auth";
 import { BusinessRuleError, createAuthorizedAction } from "@/lib/action-wrapper";
 import { assertNotSelfRoleChange, isPermissionAllowedForRole } from "@/lib/permissions";
@@ -18,6 +20,7 @@ import {
   assignRolesSchema,
   createDelegationSchema,
   createUserSchema,
+  deleteUserSchema,
   resetUserPasswordSchema,
   revokeDelegationSchema,
   toggleRolePermissionSchema,
@@ -27,15 +30,39 @@ import {
 } from "@/modules/admin/schemas/admin-schemas";
 import { z } from "zod";
 
+function isForeignKeyViolation(err: unknown): boolean {
+  const e = err as { code?: string; cause?: { code?: string } } | null;
+  return e?.code === "23503" || e?.cause?.code === "23503";
+}
+
+/** Number of other active ADMIN accounts (used to protect the last administrator). */
+async function countOtherActiveAdmins(tx: DbTransaction, excludeUserId: string): Promise<number> {
+  const rows = await tx
+    .select({ id: users.id })
+    .from(users)
+    .innerJoin(userRoles, eq(userRoles.userId, users.id))
+    .innerJoin(roles, eq(roles.id, userRoles.roleId))
+    .where(and(eq(roles.key, "ADMIN"), eq(users.isActive, true), sql`${users.id} <> ${excludeUserId}`));
+  return new Set(rows.map((r) => r.id)).size;
+}
+
+async function isAdminUser(tx: DbTransaction, userId: string): Promise<boolean> {
+  const rows = await tx
+    .select({ id: roles.id })
+    .from(userRoles)
+    .innerJoin(roles, eq(roles.id, userRoles.roleId))
+    .where(and(eq(userRoles.userId, userId), eq(roles.key, "ADMIN")));
+  return rows.length > 0;
+}
+
 export const createUserAction = createAuthorizedAction({
   permission: "users.account.manage",
   schema: createUserSchema,
   handler: async ({ input, session, tx, audit }) => {
-    const normalizedUsername = input.username.toLowerCase();
     const [existing] = await tx
       .select({ id: users.id })
       .from(users)
-      .where(eq(users.username, normalizedUsername));
+      .where(eq(users.username, input.username));
     if (existing) {
       throw new BusinessRuleError("اسم المستخدم مسجّل بالفعل");
     }
@@ -44,7 +71,7 @@ export const createUserAction = createAuthorizedAction({
     const [created] = await tx
       .insert(users)
       .values({
-        username: normalizedUsername,
+        username: input.username,
         fullName: input.fullName,
         passwordHash,
         isActive: true,
@@ -85,10 +112,19 @@ export const updateUserAction = createAuthorizedAction({
     const [before] = await tx.select().from(users).where(eq(users.id, input.userId));
     if (!before) throw new BusinessRuleError("المستخدم غير موجود");
 
+    if (input.username !== before.username) {
+      const [taken] = await tx
+        .select({ id: users.id })
+        .from(users)
+        .where(eq(users.username, input.username));
+      if (taken) throw new BusinessRuleError("اسم المستخدم مسجّل بالفعل");
+    }
+
     const updated = await tx
       .update(users)
       .set({
         fullName: input.fullName,
+        username: input.username,
         version: sql`${users.version} + 1`,
         updatedAt: new Date(),
       })
@@ -104,8 +140,8 @@ export const updateUserAction = createAuthorizedAction({
       entityType: "User",
       entityId: input.userId,
       scope: "TECHNICAL",
-      before: { fullName: before.fullName },
-      after: { fullName: input.fullName },
+      before: { fullName: before.fullName, username: before.username },
+      after: { fullName: input.fullName, username: input.username },
     });
 
     revalidatePath("/admin/users");
@@ -160,6 +196,12 @@ export const toggleUserActiveAction = createAuthorizedAction({
     const [before] = await tx.select().from(users).where(eq(users.id, input.userId));
     if (!before) throw new BusinessRuleError("المستخدم غير موجود");
 
+    if (!input.isActive && (await isAdminUser(tx, input.userId))) {
+      if ((await countOtherActiveAdmins(tx, input.userId)) === 0) {
+        throw new BusinessRuleError("لا يمكن إيقاف آخر مسؤول نشط في النظام");
+      }
+    }
+
     await tx
       .update(users)
       .set({
@@ -168,6 +210,10 @@ export const toggleUserActiveAction = createAuthorizedAction({
         updatedAt: new Date(),
       })
       .where(eq(users.id, input.userId));
+
+    if (!input.isActive) {
+      await tx.delete(sessions).where(eq(sessions.userId, input.userId));
+    }
 
     await audit({
       action: input.isActive ? "USER_ACTIVATED" : "USER_DEACTIVATED",
@@ -207,22 +253,71 @@ export const resetUserPasswordAction = createAuthorizedAction({
   schema: resetUserPasswordSchema,
   handler: async ({ input, tx, audit }) => {
     const newHash = await hashPassword(input.newPassword);
-    await tx
+    const reset = await tx
       .update(users)
       .set({
         passwordHash: newHash,
         mustChangePassword: true,
         failedAttempts: 0,
         lockedUntil: null,
+        version: sql`${users.version} + 1`,
         updatedAt: new Date(),
       })
-      .where(eq(users.id, input.userId));
+      .where(eq(users.id, input.userId))
+      .returning({ id: users.id });
+    if (reset.length === 0) throw new BusinessRuleError("المستخدم غير موجود");
+
+    // Force re-login everywhere with the new credentials
+    await tx.delete(sessions).where(eq(sessions.userId, input.userId));
 
     await audit({
       action: "USER_PASSWORD_RESET",
       entityType: "User",
       entityId: input.userId,
       scope: "TECHNICAL",
+    });
+
+    revalidatePath("/admin/users");
+  },
+});
+
+export const deleteUserAction = createAuthorizedAction({
+  permission: "users.account.manage",
+  schema: deleteUserSchema,
+  handler: async ({ input, session, tx, audit }) => {
+    if (input.userId === session.user.id) {
+      throw new BusinessRuleError("لا يمكنك حذف حسابك الشخصي");
+    }
+    const [target] = await tx.select().from(users).where(eq(users.id, input.userId));
+    if (!target) throw new BusinessRuleError("المستخدم غير موجود");
+
+    if (await isAdminUser(tx, input.userId)) {
+      if ((await countOtherActiveAdmins(tx, input.userId)) === 0) {
+        throw new BusinessRuleError("لا يمكن حذف آخر مسؤول نشط في النظام");
+      }
+    }
+
+    // Hard delete only succeeds for accounts with no history; the savepoint keeps the outer tx usable.
+    try {
+      await tx.transaction(async (sp) => {
+        await sp.delete(users).where(eq(users.id, input.userId));
+      });
+    } catch (err) {
+      if (isForeignKeyViolation(err)) {
+        throw new BusinessRuleError(
+          "لهذا الحساب سجل عمليات ولا يمكن حذفه حفاظاً على سجل التدقيق — استخدم «إيقاف» بدلاً من الحذف",
+        );
+      }
+      throw err;
+    }
+
+    await audit({
+      action: "USER_DELETED",
+      entityType: "User",
+      entityId: input.userId,
+      scope: "TECHNICAL",
+      before: { username: target.username, fullName: target.fullName },
+      after: { reason: input.reason },
     });
 
     revalidatePath("/admin/users");

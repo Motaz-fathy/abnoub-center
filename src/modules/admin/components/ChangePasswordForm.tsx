@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useState } from "react";
 import Link from "next/link";
@@ -68,7 +68,7 @@ export function ChangePasswordForm({ mandatory }: { mandatory: boolean }) {
             <Input
               id="currentPassword"
               type="password"
-              dir="ltr"
+              dir="auto"
               autoComplete="current-password"
               {...register("currentPassword")}
             />
@@ -83,7 +83,7 @@ export function ChangePasswordForm({ mandatory }: { mandatory: boolean }) {
             <Input
               id="newPassword"
               type="password"
-              dir="ltr"
+              dir="auto"
               autoComplete="new-password"
               {...register("newPassword")}
             />
@@ -98,7 +98,7 @@ export function ChangePasswordForm({ mandatory }: { mandatory: boolean }) {
             <Input
               id="confirmPassword"
               type="password"
-              dir="ltr"
+              dir="auto"
               autoComplete="new-password"
               {...register("confirmPassword")}
             />

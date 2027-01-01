@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { type ColumnDef } from "@tanstack/react-table";
 import { toast } from "sonner";
-import { LockOpen, Plus, Search, Shield, UserCheck, UserX } from "lucide-react";
+import { KeyRound, LockOpen, Pencil, Plus, Search, Shield, Trash2, UserCheck, UserX } from "lucide-react";
 import { DataTable } from "@/components/shared/DataTable";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -21,8 +21,11 @@ import {
 import {
   assignRolesAction,
   createUserAction,
+  deleteUserAction,
+  resetUserPasswordAction,
   toggleUserActiveAction,
   unlockUserAction,
+  updateUserAction,
 } from "@/modules/admin/actions/admin-actions";
 import { formatCairoDateTime } from "@/lib/dates";
 
@@ -86,6 +89,81 @@ export function UsersClient({
   // Toggle Active Dialog
   const [activeTarget, setActiveTarget] = useState<UserItem | null>(null);
   const [reason, setReason] = useState("");
+
+  // Edit User Dialog
+  const [editTarget, setEditTarget] = useState<UserItem | null>(null);
+  const [editFullName, setEditFullName] = useState("");
+  const [editUsername, setEditUsername] = useState("");
+
+  // Reset Password Dialog
+  const [resetTarget, setResetTarget] = useState<UserItem | null>(null);
+  const [resetPassword, setResetPassword] = useState("");
+  const [showResetPassword, setShowResetPassword] = useState(false);
+
+  // Delete Dialog
+  const [deleteTarget, setDeleteTarget] = useState<UserItem | null>(null);
+  const [deleteReason, setDeleteReason] = useState("");
+
+  function generatePassword(): string {
+    const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%";
+    const bytes = crypto.getRandomValues(new Uint32Array(14));
+    return Array.from(bytes, (n) => alphabet[n % alphabet.length]).join("");
+  }
+
+  async function handleEditUser(e: React.FormEvent) {
+    e.preventDefault();
+    if (!editTarget) return;
+    setSubmitting(true);
+    const res = await updateUserAction({
+      userId: editTarget.id,
+      fullName: editFullName,
+      username: editUsername,
+      version: editTarget.version,
+    });
+    setSubmitting(false);
+    if (!res.ok) {
+      toast.error(res.error);
+      return;
+    }
+    toast.success("تم تحديث بيانات المستخدم");
+    setEditTarget(null);
+    router.refresh();
+  }
+
+  async function handleResetPassword(e: React.FormEvent) {
+    e.preventDefault();
+    if (!resetTarget) return;
+    setSubmitting(true);
+    const res = await resetUserPasswordAction({
+      userId: resetTarget.id,
+      newPassword: resetPassword,
+    });
+    setSubmitting(false);
+    if (!res.ok) {
+      toast.error(res.error);
+      return;
+    }
+    toast.success("تم تعيين كلمة المرور — سيُطلب من المستخدم تغييرها عند الدخول");
+    setResetTarget(null);
+    setResetPassword("");
+    router.refresh();
+  }
+
+  async function handleDeleteUser(e: React.FormEvent) {
+    e.preventDefault();
+    if (!deleteTarget) return;
+    setSubmitting(true);
+    const res = await deleteUserAction({ userId: deleteTarget.id, reason: deleteReason });
+    setSubmitting(false);
+    if (!res.ok) {
+      toast.error(res.error);
+      return;
+    }
+    toast.success("تم حذف الحساب");
+    setDeleteTarget(null);
+    setDeleteReason("");
+    router.refresh();
+  }
 
   function updateQuery(next: Record<string, string | number | undefined>) {
     const sp = new URLSearchParams(searchParams.toString());
@@ -229,6 +307,34 @@ export function UsersClient({
         const isLocked = u.lockedUntil && new Date(u.lockedUntil) > new Date();
         return (
           <div className="flex items-center justify-end gap-1">
+            {canManageUsers && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setEditTarget(u);
+                  setEditFullName(u.fullName);
+                  setEditUsername(u.username);
+                }}
+              >
+                <Pencil className="size-3.5" />
+                تعديل
+              </Button>
+            )}
+            {canManageUsers && !isSelf && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setResetTarget(u);
+                  setResetPassword("");
+                  setShowResetPassword(false);
+                }}
+              >
+                <KeyRound className="size-3.5" />
+                كلمة المرور
+              </Button>
+            )}
             {canManageRoles && !isSelf && (
               <Button
                 variant="outline"
@@ -268,6 +374,20 @@ export function UsersClient({
                     تفعيل
                   </>
                 )}
+              </Button>
+            )}
+            {canManageUsers && !isSelf && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="text-destructive"
+                onClick={() => {
+                  setDeleteTarget(u);
+                  setDeleteReason("");
+                }}
+              >
+                <Trash2 className="size-3.5" />
+                حذف
               </Button>
             )}
           </div>
@@ -324,10 +444,10 @@ export function UsersClient({
           </DialogHeader>
           <form onSubmit={handleCreateUser} className="space-y-4">
             <div className="grid gap-1.5">
-              <Label htmlFor="new-username">اسم المستخدم (إنجليزي)</Label>
+              <Label htmlFor="new-username">اسم المستخدم (عربي أو إنجليزي)</Label>
               <Input
                 id="new-username"
-                dir="ltr"
+                dir="auto"
                 value={newUsername}
                 onChange={(e) => setNewUsername(e.target.value)}
                 required
@@ -347,7 +467,7 @@ export function UsersClient({
               <Input
                 id="new-password"
                 type="password"
-                dir="ltr"
+                dir="auto"
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
                 required
@@ -380,6 +500,127 @@ export function UsersClient({
               </Button>
               <Button type="submit" disabled={submitting}>
                 {submitting ? "جاري الحفظ..." : "إنشاء الحساب"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit User Dialog */}
+      <Dialog open={!!editTarget} onOpenChange={(o) => !o && setEditTarget(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>تعديل بيانات الحساب</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={handleEditUser} className="space-y-4">
+            <div className="grid gap-1.5">
+              <Label htmlFor="edit-fullname">الاسم الكامل</Label>
+              <Input
+                id="edit-fullname"
+                value={editFullName}
+                onChange={(e) => setEditFullName(e.target.value)}
+                required
+              />
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="edit-username">اسم المستخدم (عربي أو إنجليزي)</Label>
+              <Input
+                id="edit-username"
+                dir="auto"
+                value={editUsername}
+                onChange={(e) => setEditUsername(e.target.value)}
+                required
+              />
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setEditTarget(null)}>
+                إلغاء
+              </Button>
+              <Button type="submit" disabled={submitting}>
+                {submitting ? "جاري الحفظ..." : "حفظ التعديلات"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Reset Password Dialog */}
+      <Dialog open={!!resetTarget} onOpenChange={(o) => !o && setResetTarget(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>تعيين كلمة مرور جديدة: {resetTarget?.fullName}</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={handleResetPassword} className="space-y-4">
+            <div className="grid gap-1.5">
+              <Label htmlFor="reset-password">كلمة المرور الجديدة (10 أحرف على الأقل، تقبل العربية)</Label>
+              <div className="flex gap-2">
+                <Input
+                  id="reset-password"
+                  type={showResetPassword ? "text" : "password"}
+                  dir="auto"
+                  value={resetPassword}
+                  onChange={(e) => setResetPassword(e.target.value)}
+                  required
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setShowResetPassword((v) => !v)}
+                >
+                  {showResetPassword ? "إخفاء" : "إظهار"}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    setResetPassword(generatePassword());
+                    setShowResetPassword(true);
+                  }}
+                >
+                  توليد
+                </Button>
+              </div>
+              <p className="text-muted-foreground text-xs">
+                سيُجبر المستخدم على تغييرها عند أول دخول، وستُنهى جلساته الحالية.
+              </p>
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setResetTarget(null)}>
+                إلغاء
+              </Button>
+              <Button type="submit" disabled={submitting}>
+                {submitting ? "جاري التنفيذ..." : "تعيين كلمة المرور"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Delete User Dialog */}
+      <Dialog open={!!deleteTarget} onOpenChange={(o) => !o && setDeleteTarget(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>حذف الحساب: {deleteTarget?.fullName}</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={handleDeleteUser} className="space-y-4">
+            <p className="text-muted-foreground text-sm">
+              يُحذف الحساب نهائياً فقط إذا لم يكن له أي سجل عمليات. إن كان له نشاط مسجّل فاستخدم «إيقاف».
+            </p>
+            <div className="grid gap-1.5">
+              <Label htmlFor="delete-reason">سبب الحذف (إلزامي للتدقيق)</Label>
+              <Input
+                id="delete-reason"
+                value={deleteReason}
+                onChange={(e) => setDeleteReason(e.target.value)}
+                required
+              />
+            </div>
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setDeleteTarget(null)}>
+                إلغاء
+              </Button>
+              <Button type="submit" variant="destructive" disabled={submitting}>
+                {submitting ? "جاري الحذف..." : "حذف نهائي"}
               </Button>
             </DialogFooter>
           </form>

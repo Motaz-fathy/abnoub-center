@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -64,7 +64,7 @@ export function LoginForm() {
           >
             <Input
               id="username"
-              dir="ltr"
+              dir="auto"
               autoComplete="username"
               placeholder="admin"
               {...register("username")}
@@ -80,7 +80,7 @@ export function LoginForm() {
             <Input
               id="password"
               type="password"
-              dir="ltr"
+              dir="auto"
               autoComplete="current-password"
               {...register("password")}
             />

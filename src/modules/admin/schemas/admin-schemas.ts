@@ -1,4 +1,16 @@
 import { z } from "zod";
+import { validatePasswordPolicy } from "@/lib/password-policy";
+import { normalizeUsername, USERNAME_REGEX, USERNAME_RULE_MESSAGE } from "@/lib/username";
+
+const passwordField = z.string().superRefine((val, ctx) => {
+  const err = validatePasswordPolicy(val);
+  if (err) ctx.addIssue({ code: "custom", message: err });
+});
+
+const usernameField = z
+  .string()
+  .transform((v) => normalizeUsername(v))
+  .refine((v) => USERNAME_REGEX.test(v), USERNAME_RULE_MESSAGE);
 
 export const loginSchema = z.object({
   username: z.string().trim().min(2, "اسم المستخدم مطلوب"),
@@ -8,7 +20,7 @@ export const loginSchema = z.object({
 export const changePasswordSchema = z
   .object({
     currentPassword: z.string().min(1, "كلمة المرور الحالية مطلوبة"),
-    newPassword: z.string().min(10, "كلمة المرور الجديدة يجب أن تكون 10 أحرف على الأقل"),
+    newPassword: passwordField,
     confirmPassword: z.string().min(1, "تأكيد كلمة المرور مطلوب"),
   })
   .refine((d) => d.newPassword === d.confirmPassword, {
@@ -17,21 +29,22 @@ export const changePasswordSchema = z
   });
 
 export const createUserSchema = z.object({
-  username: z
-    .string()
-    .trim()
-    .min(3, "اسم المستخدم 3 أحرف على الأقل")
-    .max(40)
-    .regex(/^[a-zA-Z0-9._-]+$/, "اسم المستخدم يقبل الحروف الإنجليزية والأرقام والرموز . _ - فقط"),
+  username: usernameField,
   fullName: z.string().trim().min(3, "الاسم الكامل مطلوب").max(100),
-  password: z.string().min(10, "كلمة المرور يجب أن تكون 10 أحرف على الأقل"),
+  password: passwordField,
   roleIds: z.array(z.string().uuid()).min(1, "يجب اختيار دور واحد على الأقل"),
 });
 
 export const updateUserSchema = z.object({
   userId: z.string().uuid(),
   fullName: z.string().trim().min(3, "الاسم الكامل مطلوب").max(100),
+  username: usernameField,
   version: z.number().int().positive(),
+});
+
+export const deleteUserSchema = z.object({
+  userId: z.string().uuid(),
+  reason: z.string().trim().min(3, "سبب الحذف مطلوب"),
 });
 
 export const assignRolesSchema = z.object({
@@ -47,7 +60,7 @@ export const toggleUserActiveSchema = z.object({
 
 export const resetUserPasswordSchema = z.object({
   userId: z.string().uuid(),
-  newPassword: z.string().min(10, "كلمة المرور يجب أن تكون 10 أحرف على الأقل"),
+  newPassword: passwordField,
 });
 
 export const toggleRolePermissionSchema = z.object({
