@@ -1,0 +1,5 @@
+{$APP_HOST:center.abnoub.local} {
+	tls internal
+	encode zstd gzip
+	reverse_proxy app:3000
+}

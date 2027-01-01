@@ -1,0 +1,82 @@
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: abnoub_center_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-abnoub_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_DB: ${POSTGRES_DB:-abnoub_center}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./docker/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-abnoub_admin} -d ${POSTGRES_DB:-abnoub_center}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: abnoub_center_app
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_APP_USER:-abnoub_app}:${POSTGRES_APP_PASSWORD:-change_me_app_password}@db:5432/${POSTGRES_DB:-abnoub_center}
+      DATABASE_ADMIN_URL: postgresql://${POSTGRES_USER:-abnoub_admin}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-abnoub_center}
+      UPLOADS_DIR: /data/uploads
+    volumes:
+      - uploads_data:/data/uploads
+    expose:
+      - "3000"
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: abnoub_center_caddy
+    restart: unless-stopped
+    depends_on:
+      - app
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      APP_HOST: ${APP_HOST:-center.abnoub.local}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+  backup:
+    build:
+      context: .
+      dockerfile: docker/backup.Dockerfile
+    container_name: abnoub_center_backup
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGUSER: ${POSTGRES_USER:-abnoub_admin}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB:-abnoub_center}
+      POSTGRES_APP_USER: ${POSTGRES_APP_USER:-abnoub_app}
+      BACKUP_PASSPHRASE: ${BACKUP_PASSPHRASE:?BACKUP_PASSPHRASE is required}
+      EXTERNAL_BACKUP_DIR: ${EXTERNAL_BACKUP_DIR:-}
+      TZ: ${TZ:-Africa/Cairo}
+    volumes:
+      - uploads_data:/data/uploads
+      - backups_data:/backups
+
+volumes:
+  pgdata:
+  uploads_data:
+  caddy_data:
+  caddy_config:
+  backups_data:
