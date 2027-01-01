@@ -17,10 +17,13 @@ function resolvePoolMax(explicitMax?: number): number {
     }
   }
 
+  // Keep pool >= 10 on Vercel so concurrent Promise.all queries never trigger
+  // postgres.js query pipelining over PgBouncer transaction pooler (port 6543),
+  // which hangs indefinitely when prepare=false and concurrency > max.
   if (process.env.VERCEL) {
-    return 2;
+    return 10;
   }
-  return process.env.NODE_ENV === "production" ? 10 : 2;
+  return process.env.NODE_ENV === "production" ? 10 : 5;
 }
 
 function parseUrlSafely(url: string): URL | null {

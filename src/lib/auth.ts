@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { cache } from "react";
 import { cookies, headers } from "next/headers";
 import { and, eq, gt, isNull, lte } from "drizzle-orm";
 import { db } from "@/db";
@@ -165,7 +166,7 @@ export interface AuthSession {
   ip: string | null;
 }
 
-export async function getCurrentSession(): Promise<AuthSession | null> {
+const loadCurrentSession = cache(async (): Promise<AuthSession | null> => {
   const cookieStore = await cookies();
   const rawToken = cookieStore.get(SESSION_COOKIE_NAME)?.value;
   if (!rawToken) return null;
@@ -261,4 +262,8 @@ export async function getCurrentSession(): Promise<AuthSession | null> {
     permissions: effectivePermissions,
     ip: session.ip,
   };
+});
+
+export async function getCurrentSession(): Promise<AuthSession | null> {
+  return loadCurrentSession();
 }

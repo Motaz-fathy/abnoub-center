@@ -119,18 +119,18 @@ describe("db connection options (buildPgOptions)", () => {
   });
 
   describe("pool size (max)", () => {
-    it("defaults to 2 in development/test and 10 in production", () => {
+    it("defaults to 5 in development/test and 10 in production", () => {
       setEnv("NODE_ENV", "test");
-      expect(buildPgOptions("postgresql://user:pass@localhost:5432/db").max).toBe(2);
+      expect(buildPgOptions("postgresql://user:pass@localhost:5432/db").max).toBe(5);
 
       setEnv("NODE_ENV", "production");
       expect(buildPgOptions("postgresql://user:pass@localhost:5432/db").max).toBe(10);
     });
 
-    it("defaults to 2 on Vercel even when NODE_ENV=production", () => {
+    it("defaults to 10 on Vercel to avoid PgBouncer pipelining hangs", () => {
       setEnv("NODE_ENV", "production");
       setEnv("VERCEL", "1");
-      expect(buildPgOptions("postgresql://user:pass@localhost:5432/db").max).toBe(2);
+      expect(buildPgOptions("postgresql://user:pass@localhost:5432/db").max).toBe(10);
     });
 
     it("uses DB_POOL_MAX when valid and positive", () => {
@@ -143,13 +143,13 @@ describe("db connection options (buildPgOptions)", () => {
       process.env.VERCEL = "1";
 
       process.env.DB_POOL_MAX = "not-a-number";
-      expect(buildPgOptions("postgresql://user:pass@localhost:5432/db").max).toBe(2);
+      expect(buildPgOptions("postgresql://user:pass@localhost:5432/db").max).toBe(10);
 
       process.env.DB_POOL_MAX = "0";
-      expect(buildPgOptions("postgresql://user:pass@localhost:5432/db").max).toBe(2);
+      expect(buildPgOptions("postgresql://user:pass@localhost:5432/db").max).toBe(10);
 
       process.env.DB_POOL_MAX = "-5";
-      expect(buildPgOptions("postgresql://user:pass@localhost:5432/db").max).toBe(2);
+      expect(buildPgOptions("postgresql://user:pass@localhost:5432/db").max).toBe(10);
     });
 
     it("honors explicit opts.max override over VERCEL and DB_POOL_MAX", () => {
