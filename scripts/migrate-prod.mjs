@@ -15,7 +15,7 @@ function resolvePoolMax(explicitMax) {
     }
   }
   if (process.env.VERCEL) {
-    return 3;
+    return 2;
   }
   return process.env.NODE_ENV === "production" ? 10 : 2;
 }
@@ -89,6 +89,10 @@ function buildPgOptions(connectionUrl, opts) {
     max: resolvePoolMax(opts?.max),
     prepare: resolvePrepare(connectionUrl, parsedUrl),
     ssl: resolveSsl(connectionUrl, parsedUrl),
+    idle_timeout: process.env.VERCEL ? 10 : 20,
+    connect_timeout: 10,
+    max_lifetime: 300,
+    fetch_types: false,
   };
 }
 

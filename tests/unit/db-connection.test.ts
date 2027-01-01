@@ -127,10 +127,10 @@ describe("db connection options (buildPgOptions)", () => {
       expect(buildPgOptions("postgresql://user:pass@localhost:5432/db").max).toBe(10);
     });
 
-    it("defaults to 3 on Vercel even when NODE_ENV=production", () => {
+    it("defaults to 2 on Vercel even when NODE_ENV=production", () => {
       setEnv("NODE_ENV", "production");
       setEnv("VERCEL", "1");
-      expect(buildPgOptions("postgresql://user:pass@localhost:5432/db").max).toBe(3);
+      expect(buildPgOptions("postgresql://user:pass@localhost:5432/db").max).toBe(2);
     });
 
     it("uses DB_POOL_MAX when valid and positive", () => {
@@ -143,19 +143,42 @@ describe("db connection options (buildPgOptions)", () => {
       process.env.VERCEL = "1";
 
       process.env.DB_POOL_MAX = "not-a-number";
-      expect(buildPgOptions("postgresql://user:pass@localhost:5432/db").max).toBe(3);
+      expect(buildPgOptions("postgresql://user:pass@localhost:5432/db").max).toBe(2);
 
       process.env.DB_POOL_MAX = "0";
-      expect(buildPgOptions("postgresql://user:pass@localhost:5432/db").max).toBe(3);
+      expect(buildPgOptions("postgresql://user:pass@localhost:5432/db").max).toBe(2);
 
       process.env.DB_POOL_MAX = "-5";
-      expect(buildPgOptions("postgresql://user:pass@localhost:5432/db").max).toBe(3);
+      expect(buildPgOptions("postgresql://user:pass@localhost:5432/db").max).toBe(2);
     });
 
     it("honors explicit opts.max override over VERCEL and DB_POOL_MAX", () => {
       process.env.VERCEL = "1";
       process.env.DB_POOL_MAX = "8";
       expect(buildPgOptions("postgresql://user:pass@localhost:5432/db", { max: 1 }).max).toBe(1);
+    });
+  });
+
+  describe("serverless timeouts & fetch_types", () => {
+    it("sets idle_timeout=20 outside Vercel and idle_timeout=10 on Vercel", () => {
+      const localOpts = buildPgOptions("postgresql://user:pass@localhost:5432/db");
+      expect(localOpts.idle_timeout).toBe(20);
+
+      setEnv("VERCEL", "1");
+      const vercelOpts = buildPgOptions("postgresql://postgres.proj:pass@aws-0-eu-central-1.pooler.supabase.com:6543/postgres");
+      expect(vercelOpts.idle_timeout).toBe(10);
+    });
+
+    it("sets connect_timeout=10, max_lifetime=300, and fetch_types=false", () => {
+      const poolerOpts = buildPgOptions("postgresql://postgres.proj:pass@aws-0-eu-central-1.pooler.supabase.com:6543/postgres");
+      expect(poolerOpts.connect_timeout).toBe(10);
+      expect(poolerOpts.max_lifetime).toBe(300);
+      expect(poolerOpts.fetch_types).toBe(false);
+
+      const directOpts = buildPgOptions("postgresql://user:pass@127.0.0.1:5435/abnoub");
+      expect(directOpts.connect_timeout).toBe(10);
+      expect(directOpts.max_lifetime).toBe(300);
+      expect(directOpts.fetch_types).toBe(false);
     });
   });
 
