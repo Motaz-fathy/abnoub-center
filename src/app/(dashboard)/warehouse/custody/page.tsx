@@ -8,7 +8,7 @@ import {
 import { CustodyClient } from "@/modules/warehouse/components/CustodyClient";
 
 export default async function WarehouseCustodyPage() {
-  const session = await requirePageSession(["warehouse.custody.view"]);
+  const session = await requirePageSession(["warehouse.custody.view", "warehouse.item.view"]);
   const [custodyData, overview] = await Promise.all([
     listCustodiesQuery(),
     listWarehouseOverviewQuery(),

@@ -8,7 +8,7 @@ import {
 import { StockDocumentsClient } from "@/modules/warehouse/components/StockDocumentsClient";
 
 export default async function WarehouseDocumentsPage() {
-  const session = await requirePageSession(["warehouse.document.view"]);
+  const session = await requirePageSession(["warehouse.document.view", "warehouse.item.view"]);
   const [docs, overview] = await Promise.all([
     listStockDocumentsQuery(),
     listWarehouseOverviewQuery(),

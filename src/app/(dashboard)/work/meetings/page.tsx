@@ -5,7 +5,11 @@ import { listMeetingsWithDecisionsQuery } from "@/modules/work/queries/work-quer
 import { MeetingsClient } from "@/modules/work/components/MeetingsClient";
 
 export default async function WorkMeetingsPage() {
-  const session = await requirePageSession(["work.meeting.view", "work.meeting.manage"]);
+  const session = await requirePageSession([
+    "work.meeting.view",
+    "work.meeting.manage",
+    "work.task.view",
+  ]);
   const data = await listMeetingsWithDecisionsQuery();
 
   return (
