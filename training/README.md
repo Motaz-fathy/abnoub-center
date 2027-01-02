@@ -36,5 +36,15 @@
    - السكريبت: [03-finance-receipts-vouchers-approvals.md](./scripts/03-finance-receipts-vouchers-approvals.md)
    - الستوري بورد: [03-finance-receipts-vouchers-approvals.md](./storyboards/03-finance-receipts-vouchers-approvals.md)
    - قائمة الفحص: [03-checklist.md](./recording-checklists/03-checklist.md)
+4. **الدرس 04 — البحث في الأعضاء، تجديد الاشتراكات، الإيقاف، وإعدادات الفئات**
+   - [السكريبت](./scripts/04-members-search-renew-settings.md) • [الستوري بورد](./storyboards/04-members-search-renew-settings.md) • [قائمة الفحص](./recording-checklists/04-checklist.md)
+5. **الدرس 05 — قيد المراسلات الواردة والصادرة ورفع الصفحات المصوّرة**
+   - [السكريبت](./scripts/05-archive-register-correspondence.md) • [الستوري بورد](./storyboards/05-archive-register-correspondence.md) • [قائمة الفحص](./recording-checklists/05-checklist.md)
+6. **الدرس 06 — التأشير والإحالة ومتابعة المراسلات السرية والمتأخرة والجهات**
+   - [السكريبت](./scripts/06-archive-referrals-confidential-parties.md) • [الستوري بورد](./storyboards/06-archive-referrals-confidential-parties.md) • [قائمة الفحص](./recording-checklists/06-checklist.md)
+7. **الدرس 07 — متابعة ميزانية 2026/2027 (المخطط مقابل الفعلي) وخطط الأنشطة السنوية**
+   - [السكريبت](./scripts/07-finance-budget-activities.md) • [الستوري بورد](./storyboards/07-finance-budget-activities.md) • [قائمة الفحص](./recording-checklists/07-checklist.md)
+8. **الدرس 08 — الحسابات والخزينة والبنوك واستيراد بيانات Excel**
+   - [السكريبت](./scripts/08-finance-accounts-excel-import.md) • [الستوري بورد](./storyboards/08-finance-accounts-excel-import.md) • [قائمة الفحص](./recording-checklists/08-checklist.md)
 
 > راجع [دليل إعداد OBS Studio](./recording-checklists/master-obs-studio-guide.md) و[دليل الهوية البصرية](./assets/visual-identity-kit.md) قبل بدء أول جلسة تسجيل.
