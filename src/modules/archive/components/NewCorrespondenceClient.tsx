@@ -3,9 +3,15 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Plus } from "lucide-react";
+import { Plus, Upload, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -27,6 +33,7 @@ import {
   createCorrespondenceAction,
   createPartyAction,
 } from "@/modules/archive/actions/archive-actions";
+import { uploadEntityFile } from "@/lib/upload-client";
 import {
   PARTY_TYPE_LABELS,
   PRIORITY_LABELS,
@@ -73,17 +80,28 @@ export function NewCorrespondenceClient({
   const [subject, setSubject] = useState("");
   const [summary, setSummary] = useState("");
   const [docDate, setDocDate] = useState(todayStr);
-  const [priority, setPriority] = useState<"NORMAL" | "URGENT" | "IMMEDIATE">("NORMAL");
-  const [confidentiality, setConfidentiality] = useState<"NORMAL" | "CONFIDENTIAL">("NORMAL");
+  const [priority, setPriority] = useState<"NORMAL" | "URGENT" | "IMMEDIATE">(
+    "NORMAL",
+  );
+  const [confidentiality, setConfidentiality] = useState<
+    "NORMAL" | "CONFIDENTIAL"
+  >("NORMAL");
   const [dueAt, setDueAt] = useState("");
   const [replyToId, setReplyToId] = useState(initialReplyToId ?? "");
+  const [attachedFiles, setAttachedFiles] = useState<File[]>([]);
   const [submitting, setSubmitting] = useState(false);
 
   // Quick-add party dialog
   const [partyDialogOpen, setPartyDialogOpen] = useState(false);
   const [newPartyName, setNewPartyName] = useState("");
   const [newPartyType, setNewPartyType] = useState<
-    "MINISTRY" | "DIRECTORATE" | "GOVERNMENT" | "CLUB_CENTER" | "SUPPLIER" | "INDIVIDUAL" | "OTHER"
+    | "MINISTRY"
+    | "DIRECTORATE"
+    | "GOVERNMENT"
+    | "CLUB_CENTER"
+    | "SUPPLIER"
+    | "INDIVIDUAL"
+    | "OTHER"
   >("GOVERNMENT");
   const [newPartyPhone, setNewPartyPhone] = useState("");
   const [newPartyAddress, setNewPartyAddress] = useState("");
@@ -124,14 +142,38 @@ export function NewCorrespondenceClient({
       dueAt: dueAt || null,
       replyToId: direction === "OUTGOING" && replyToId ? replyToId : null,
     });
-    setSubmitting(false);
-
     if (!res.ok) {
+      setSubmitting(false);
       toast.error(res.error);
       return;
     }
 
-    toast.success(`تم قيد المراسلة برقم ${res.data.number}`);
+    let uploadedCount = 0;
+    let failedCount = 0;
+    for (const file of attachedFiles) {
+      const up = await uploadEntityFile({
+        file,
+        entityType: "CORRESPONDENCE",
+        entityId: res.data.id,
+        documentKind: "LETTER_PAGE",
+      });
+      if (up.ok) uploadedCount++;
+      else failedCount++;
+    }
+
+    setSubmitting(false);
+
+    if (failedCount > 0) {
+      toast.warning(
+        `تم قيد المراسلة رقم ${res.data.number} (رُفع ${uploadedCount} ملف وتعذر رفع ${failedCount})`,
+      );
+    } else if (uploadedCount > 0) {
+      toast.success(
+        `تم قيد المراسلة رقم ${res.data.number} ورفع ${uploadedCount} مرفق بنجاح`,
+      );
+    } else {
+      toast.success(`تم قيد المراسلة برقم ${res.data.number}`);
+    }
     router.push(`/archive/${res.data.id}`);
     router.refresh();
   }
@@ -142,7 +184,8 @@ export function NewCorrespondenceClient({
         <CardHeader>
           <CardTitle className="text-base">بيانات المراسلة الجديدة</CardTitle>
           <CardDescription>
-            بعد القيد ستنتقل مباشرةً لصفحة المراسلة لرفع الصفحات المصوّرة والمرفقات (PDF / JPG / PNG)
+            يمكنك إرفاق صور صفحات الخطاب والمستندات مباشرة أثناء القيد (PDF /
+            JPG / PNG — حتى 4 ميجابايت للملف)
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -151,10 +194,16 @@ export function NewCorrespondenceClient({
               <Label>نوع السجل *</Label>
               <Select
                 value={direction}
-                onValueChange={(v) => setDirection((v as "INCOMING" | "OUTGOING") ?? "INCOMING")}
+                onValueChange={(v) =>
+                  setDirection((v as "INCOMING" | "OUTGOING") ?? "INCOMING")
+                }
               >
                 <SelectTrigger>
-                  <SelectValue>{direction === "INCOMING" ? "وارد (INCOMING)" : "صادر (OUTGOING)"}</SelectValue>
+                  <SelectValue>
+                    {direction === "INCOMING"
+                      ? "وارد (INCOMING)"
+                      : "صادر (OUTGOING)"}
+                  </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="INCOMING">وارد (INCOMING)</SelectItem>
@@ -176,7 +225,11 @@ export function NewCorrespondenceClient({
 
             <div className="grid gap-1.5 sm:col-span-2">
               <div className="flex items-center justify-between">
-                <Label>{direction === "INCOMING" ? "الجهة الوارد منها *" : "الجهة المرسَل إليها *"}</Label>
+                <Label>
+                  {direction === "INCOMING"
+                    ? "الجهة الوارد منها *"
+                    : "الجهة المرسَل إليها *"}
+                </Label>
                 <Button
                   type="button"
                   variant="ghost"
@@ -187,10 +240,14 @@ export function NewCorrespondenceClient({
                   جهة جديدة
                 </Button>
               </div>
-              <Select value={partyId} onValueChange={(v) => setPartyId(v ?? "")}>
+              <Select
+                value={partyId}
+                onValueChange={(v) => setPartyId(v ?? "")}
+              >
                 <SelectTrigger>
                   <SelectValue>
-                    {parties.find((p) => p.id === partyId)?.name ?? "اختر الجهة..."}
+                    {parties.find((p) => p.id === partyId)?.name ??
+                      "اختر الجهة..."}
                   </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
@@ -215,7 +272,9 @@ export function NewCorrespondenceClient({
             </div>
 
             <div className="grid gap-1.5">
-              <Label htmlFor="external-ref">الرقم الإشاري للجهة (اختياري)</Label>
+              <Label htmlFor="external-ref">
+                الرقم الإشاري للجهة (اختياري)
+              </Label>
               <Input
                 id="external-ref"
                 dir="ltr"
@@ -225,7 +284,9 @@ export function NewCorrespondenceClient({
             </div>
 
             <div className="grid gap-1.5">
-              <Label htmlFor="due-at">تاريخ الاستحقاق / المتابعة (اختياري)</Label>
+              <Label htmlFor="due-at">
+                تاريخ الاستحقاق / المتابعة (اختياري)
+              </Label>
               <Input
                 id="due-at"
                 type="date"
@@ -239,7 +300,9 @@ export function NewCorrespondenceClient({
               <Select
                 value={priority}
                 onValueChange={(v) =>
-                  setPriority((v as "NORMAL" | "URGENT" | "IMMEDIATE") ?? "NORMAL")
+                  setPriority(
+                    (v as "NORMAL" | "URGENT" | "IMMEDIATE") ?? "NORMAL",
+                  )
                 }
               >
                 <SelectTrigger>
@@ -260,11 +323,15 @@ export function NewCorrespondenceClient({
               <Select
                 value={confidentiality}
                 onValueChange={(v) =>
-                  setConfidentiality((v as "NORMAL" | "CONFIDENTIAL") ?? "NORMAL")
+                  setConfidentiality(
+                    (v as "NORMAL" | "CONFIDENTIAL") ?? "NORMAL",
+                  )
                 }
               >
                 <SelectTrigger>
-                  <SelectValue>{confidentiality === "CONFIDENTIAL" ? "سري" : "عادي"}</SelectValue>
+                  <SelectValue>
+                    {confidentiality === "CONFIDENTIAL" ? "سري" : "عادي"}
+                  </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="NORMAL">عادي</SelectItem>
@@ -276,13 +343,22 @@ export function NewCorrespondenceClient({
             {direction === "OUTGOING" && (
               <div className="grid gap-1.5 sm:col-span-2">
                 <Label>رداً على مراسلة واردة (اختياري)</Label>
-                <Select value={replyToId || "NONE"} onValueChange={(v) => setReplyToId(v === "NONE" ? "" : (v ?? ""))}>
+                <Select
+                  value={replyToId || "NONE"}
+                  onValueChange={(v) =>
+                    setReplyToId(v === "NONE" ? "" : (v ?? ""))
+                  }
+                >
                   <SelectTrigger>
                     <SelectValue>
                       {replyToId
                         ? (() => {
-                            const found = incomingList.find((i) => i.id === replyToId);
-                            return found ? `${found.number} — ${found.subject}` : "مراسلة مرتبطة";
+                            const found = incomingList.find(
+                              (i) => i.id === replyToId,
+                            );
+                            return found
+                              ? `${found.number} — ${found.subject}`
+                              : "مراسلة مرتبطة";
                           })()
                         : "بدون ربط"}
                     </SelectValue>
@@ -309,8 +385,59 @@ export function NewCorrespondenceClient({
               />
             </div>
 
+            <div className="grid gap-2 rounded-lg border border-border/80 bg-muted/20 p-3 sm:col-span-2">
+              <div className="flex items-center gap-2 text-xs font-semibold">
+                <Upload className="size-3.5 text-primary" />
+                <Label htmlFor="letter-files" className="text-xs font-semibold">
+                  مرفقات وصفحات الخطاب المصوّرة (اختياري — متعدد الملفات)
+                </Label>
+              </div>
+              <Input
+                id="letter-files"
+                type="file"
+                multiple
+                accept=".pdf,.jpg,.jpeg,.png"
+                className="h-8 text-xs file:me-2 file:rounded file:border-0 file:bg-primary/10 file:px-2 file:py-0.5 file:text-xs file:font-medium file:text-primary"
+                onChange={(e) => {
+                  const list = Array.from(e.target.files ?? []);
+                  if (list.length > 0) {
+                    setAttachedFiles((prev) => [...prev, ...list]);
+                  }
+                  e.target.value = "";
+                }}
+              />
+              {attachedFiles.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  {attachedFiles.map((f, idx) => (
+                    <span
+                      key={`${f.name}-${idx}`}
+                      className="inline-flex items-center gap-1.5 rounded-md border bg-card px-2 py-1 text-[11px]"
+                    >
+                      <span className="max-w-[180px] truncate">{f.name}</span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setAttachedFiles((prev) =>
+                            prev.filter((_, i) => i !== idx),
+                          )
+                        }
+                        className="text-muted-foreground hover:text-destructive"
+                        aria-label="إزالة الملف"
+                      >
+                        <X className="size-3" />
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+
             <div className="flex justify-end gap-2 sm:col-span-2">
-              <Button type="button" variant="outline" onClick={() => router.push("/archive")}>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => router.push("/archive")}
+              >
                 إلغاء
               </Button>
               <Button type="submit" disabled={submitting || !partyId}>
@@ -374,7 +501,11 @@ export function NewCorrespondenceClient({
               />
             </div>
             <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setPartyDialogOpen(false)}>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setPartyDialogOpen(false)}
+              >
                 إلغاء
               </Button>
               <Button type="submit">حفظ الجهة</Button>

@@ -30,6 +30,7 @@ import {
   createMeetingAction,
   createTaskAction,
 } from "@/modules/work/actions/work-actions";
+import { uploadEntityFile } from "@/lib/upload-client";
 import {
   DECISION_STATUS_LABELS,
   MEETING_STATUS_LABELS,
@@ -82,6 +83,7 @@ export function MeetingsClient({
   const [mDate, setMDate] = useState(todayStr);
   const [mTitle, setMTitle] = useState("");
   const [mAgenda, setMAgenda] = useState("");
+  const [mMinutesFile, setMMinutesFile] = useState<File | null>(null);
 
   const [decMeetingId, setDecMeetingId] = useState<string | null>(null);
   const [decText, setDecText] = useState("");
@@ -100,15 +102,33 @@ export function MeetingsClient({
     e.preventDefault();
     setBusy(true);
     const res = await createMeetingAction({ date: mDate, title: mTitle, agenda: mAgenda });
-    setBusy(false);
     if (!res.ok) {
+      setBusy(false);
       toast.error(res.error);
       return;
     }
-    toast.success(`تم تسجيل الاجتماع رقم ${res.data.number}`);
+
+    if (mMinutesFile) {
+      const up = await uploadEntityFile({
+        file: mMinutesFile,
+        entityType: "MEETING",
+        entityId: res.data.id,
+        documentKind: "MEETING_MINUTES",
+      });
+      if (!up.ok) {
+        toast.warning(`تم تسجيل الاجتماع رقم ${res.data.number} ولكن تعذر رفع المحضر: ${up.error}`);
+      } else {
+        toast.success(`تم تسجيل الاجتماع رقم ${res.data.number} ورفع المحضر بنجاح`);
+      }
+    } else {
+      toast.success(`تم تسجيل الاجتماع رقم ${res.data.number}`);
+    }
+
+    setBusy(false);
     setMeetingOpen(false);
     setMTitle("");
     setMAgenda("");
+    setMMinutesFile(null);
     router.refresh();
   }
 
@@ -355,6 +375,16 @@ export function MeetingsClient({
                 value={mAgenda}
                 onChange={(e) => setMAgenda(e.target.value)}
                 required
+              />
+            </div>
+            <div className="grid gap-1">
+              <Label htmlFor="m-minutes">محضر الاجتماع (اختياري — PDF / JPG / PNG حتى 4 ميجابايت)</Label>
+              <Input
+                id="m-minutes"
+                type="file"
+                accept=".pdf,.jpg,.jpeg,.png"
+                className="h-8 text-xs file:me-2 file:rounded file:border-0 file:bg-primary/10 file:px-2 file:py-0.5 file:text-xs file:font-medium file:text-primary"
+                onChange={(e) => setMMinutesFile(e.target.files?.[0] ?? null)}
               />
             </div>
             <DialogFooter>

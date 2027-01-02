@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2, Upload } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -19,6 +19,7 @@ import {
 import { calculateAgeYears, parseEgyptianNationalId } from "@/lib/egyptian-id";
 import { formatEgp } from "@/lib/money";
 import { createMemberAction } from "@/modules/members/actions/member-actions";
+import { uploadEntityFile } from "@/lib/upload-client";
 import { ACTIVITY_LABELS } from "@/modules/members/components/status-badges";
 
 export interface CategoryOption {
@@ -74,8 +75,9 @@ export function MemberWizard({ categories }: { categories: CategoryOption[] }) {
   const [guardianPhone, setGuardianPhone] = useState("");
   const [familyRows, setFamilyRows] = useState<FamilyRow[]>([]);
 
-  // Step 4: Declaration
+  // Step 4: Attachments & Declaration
   const [declarationAccepted, setDeclarationAccepted] = useState(false);
+  const [pendingFiles, setPendingFiles] = useState<Record<string, File | null>>({});
   const todayStr = useMemo(
     () =>
       new Intl.DateTimeFormat("en-CA", {
@@ -150,14 +152,42 @@ export function MemberWizard({ categories }: { categories: CategoryOption[] }) {
         ? familyRows.filter((f) => f.name.trim() && f.birthDate && f.relation.trim())
         : [],
     });
-    setSubmitting(false);
-
     if (!res.ok) {
+      setSubmitting(false);
       toast.error(res.error);
       return;
     }
 
-    toast.success(`تم تسجيل طلب العضوية رقم ${res.data.applicationNo} بنجاح`);
+    // Upload any selected attachments directly to storage (Supabase Storage on cloud)
+    const filesToUpload = Object.entries(pendingFiles).filter(
+      (entry): entry is [string, File] => entry[1] instanceof File,
+    );
+    let uploadedCount = 0;
+    const failedUploads: string[] = [];
+    for (const [docKind, file] of filesToUpload) {
+      const up = await uploadEntityFile({
+        file,
+        entityType: "MEMBER",
+        entityId: res.data.id,
+        documentKind: docKind,
+      });
+      if (up.ok) uploadedCount++;
+      else failedUploads.push(`${file.name}: ${up.error}`);
+    }
+
+    setSubmitting(false);
+
+    if (failedUploads.length > 0) {
+      toast.warning(
+        `تم تسجيل الطلب رقم ${res.data.applicationNo} (رُفع ${uploadedCount} مرفق وتعذر رفع ${failedUploads.length})`,
+      );
+    } else if (uploadedCount > 0) {
+      toast.success(
+        `تم تسجيل طلب العضوية رقم ${res.data.applicationNo} ورفع ${uploadedCount} مرفق بنجاح`,
+      );
+    } else {
+      toast.success(`تم تسجيل طلب العضوية رقم ${res.data.applicationNo} بنجاح`);
+    }
     router.push(`/members/${res.data.id}`);
     router.refresh();
   }
@@ -166,7 +196,7 @@ export function MemberWizard({ categories }: { categories: CategoryOption[] }) {
     { num: 1 as const, label: "1. الهوية والبيانات الأساسية" },
     { num: 2 as const, label: "2. الاتصال والعمل والأنشطة" },
     { num: 3 as const, label: "3. ولي الأمر / الأسرة" },
-    { num: 4 as const, label: "4. الإقرار والحفظ" },
+    { num: 4 as const, label: "4. المرفقات والإقرار والحفظ" },
   ];
 
   return (
@@ -570,12 +600,61 @@ export function MemberWizard({ categories }: { categories: CategoryOption[] }) {
       {step === 4 && (
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">المراجعة النهائية والإقرار</CardTitle>
+            <CardTitle className="text-base">المرفقات الرسمية والمراجعة النهائية والإقرار</CardTitle>
             <CardDescription>
-              بعد حفظ الطلب ستنتقل مباشرةً لملف العضو لرفع المرفقات الإلزامية المطلوبة قبل الاعتماد
+              يمكنك رفع الصورة الشخصية والمستندات الآن مباشرة (PDF / JPG / PNG — حتى 4 ميجابايت للملف) أو استكمالها لاحقاً من ملف العضو
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
+            <div className="space-y-2.5 rounded-lg border border-border/80 bg-muted/20 p-3.5">
+              <div className="flex items-center gap-2 text-xs font-semibold text-foreground">
+                <Upload className="size-3.5 text-primary" />
+                <span>المرفقات والصور الرسمية (تُحفظ تلقائياً في Supabase Storage)</span>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {[
+                  { kind: "PERSONAL_PHOTO", label: "الصورة الشخصية (JPG / PNG)", accept: ".jpg,.jpeg,.png" },
+                  { kind: "NATIONAL_ID_CARD", label: "صورة بطاقة الرقم القومي", accept: ".pdf,.jpg,.jpeg,.png" },
+                  { kind: "BIRTH_CERTIFICATE", label: "شهادة الميلاد", accept: ".pdf,.jpg,.jpeg,.png" },
+                  ...(requiresGuardian
+                    ? [{ kind: "GUARDIAN_ID_CARD", label: "صورة بطاقة ولي الأمر", accept: ".pdf,.jpg,.jpeg,.png" }]
+                    : []),
+                ].map((slot) => {
+                  const chosen = pendingFiles[slot.kind];
+                  return (
+                    <div key={slot.kind} className="grid gap-1 rounded-md border bg-card p-2.5">
+                      <Label htmlFor={`upload-${slot.kind}`} className="text-xs font-medium">
+                        {slot.label}
+                      </Label>
+                      <Input
+                        id={`upload-${slot.kind}`}
+                        type="file"
+                        accept={slot.accept}
+                        className="h-8 text-xs file:me-2 file:rounded file:border-0 file:bg-primary/10 file:px-2 file:py-0.5 file:text-xs file:font-medium file:text-primary"
+                        onChange={(e) => {
+                          const f = e.target.files?.[0] ?? null;
+                          setPendingFiles((prev) => ({ ...prev, [slot.kind]: f }));
+                        }}
+                      />
+                      {chosen && (
+                        <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+                          <span className="truncate">{chosen.name}</span>
+                          <button
+                            type="button"
+                            className="text-destructive hover:underline"
+                            onClick={() =>
+                              setPendingFiles((prev) => ({ ...prev, [slot.kind]: null }))
+                            }
+                          >
+                            إزالة
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
             <div className="grid gap-2 rounded-lg border p-3 text-sm sm:grid-cols-2">
               <div>
                 <strong>الاسم:</strong> {fullName || "—"}

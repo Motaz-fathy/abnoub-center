@@ -15,6 +15,8 @@ const ALLOWED_DOC_KINDS = new Set([
   "LETTER_PAGE",
   "ATTACHMENT",
   "MEETING_MINUTES",
+  "RECEIPT_SCAN",
+  "VOUCHER_ATTACHMENT",
   "OTHER",
 ]);
 
@@ -38,7 +40,11 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: false, error: "لم يتم اختيار ملف" }, { status: 400 });
     }
     if (
-      (entityType !== "MEMBER" && entityType !== "CORRESPONDENCE" && entityType !== "MEETING") ||
+      (entityType !== "MEMBER" &&
+        entityType !== "CORRESPONDENCE" &&
+        entityType !== "MEETING" &&
+        entityType !== "RECEIPT" &&
+        entityType !== "VOUCHER") ||
       !/^[0-9a-f-]{36}$/i.test(entityId)
     ) {
       return NextResponse.json({ ok: false, error: "بيانات الكيان غير صالحة" }, { status: 400 });
@@ -55,8 +61,18 @@ export async function POST(req: Request) {
         session.permissions.has("archive.letter.assign"));
     const canUploadMeeting =
       entityType === "MEETING" && session.permissions.has("work.meeting.manage");
+    const canUploadReceipt =
+      entityType === "RECEIPT" && session.permissions.has("finance.receipt.create");
+    const canUploadVoucher =
+      entityType === "VOUCHER" && session.permissions.has("finance.voucher.create");
 
-    if (!canUploadMember && !canUploadArchive && !canUploadMeeting) {
+    if (
+      !canUploadMember &&
+      !canUploadArchive &&
+      !canUploadMeeting &&
+      !canUploadReceipt &&
+      !canUploadVoucher
+    ) {
       return NextResponse.json({ ok: false, error: "ليس لديك صلاحية رفع المرفقات" }, { status: 403 });
     }
 
@@ -127,7 +143,9 @@ export async function POST(req: Request) {
               ? "ARCHIVE"
               : entityType === "MEETING"
                 ? "WORK"
-                : "MEMBERS",
+                : entityType === "RECEIPT" || entityType === "VOUCHER"
+                  ? "FINANCE"
+                  : "MEMBERS",
           after: {
             fileId: inserted.id,
             documentKind,

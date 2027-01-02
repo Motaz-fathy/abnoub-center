@@ -36,6 +36,14 @@ export async function GET(
     return NextResponse.json({ error: "ليس لديك صلاحية عرض محضر الاجتماع" }, { status: 403 });
   }
 
+  if (record.entityType === "RECEIPT" && !session.permissions.has("finance.receipt.view")) {
+    return NextResponse.json({ error: "ليس لديك صلاحية عرض مرفق الإيصال" }, { status: 403 });
+  }
+
+  if (record.entityType === "VOUCHER" && !session.permissions.has("finance.voucher.view")) {
+    return NextResponse.json({ error: "ليس لديك صلاحية عرض مرفق إذن الصرف" }, { status: 403 });
+  }
+
   if (record.entityType === "CORRESPONDENCE") {
     if (!session.permissions.has("archive.letter.view")) {
       return NextResponse.json({ error: "ليس لديك صلاحية عرض هذا الملف" }, { status: 403 });

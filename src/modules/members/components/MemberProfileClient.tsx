@@ -444,7 +444,7 @@ export function MemberProfileClient({ profile, currentUserId, permissions }: Pro
             <CardHeader>
               <CardTitle className="text-base">قائمة المرفقات المطلوبة</CardTitle>
               <CardDescription>
-                يُسمح فقط بملفات PDF وJPG وPNG بحد أقصى 20 ميجابايت
+                يُسمح فقط بملفات PDF وJPG وPNG بحد أقصى 4 ميجابايت على الاستضافة السحابية (تُحفظ في Supabase Storage)
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
