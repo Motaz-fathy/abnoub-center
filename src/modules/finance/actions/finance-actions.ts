@@ -1090,11 +1090,19 @@ export const confirmExcelImportAction = createAuthorizedAction({
   permission: "finance.budget.view",
   schema: confirmExcelImportSchema,
   handler: async ({ input, session, tx, audit }) => {
-    if (
-      !session.permissions.has("finance.receipt.post") &&
-      !session.permissions.has("finance.year.close")
-    ) {
-      throw new BusinessRuleError("ليس لديك صلاحية تنفيذ الاستيراد");
+    const canPostOrClose =
+      session.permissions.has("finance.receipt.post") ||
+      session.permissions.has("finance.year.close");
+    const canImportType =
+      (input.importType === "REVENUE" &&
+        (session.permissions.has("finance.receipt.create") || canPostOrClose)) ||
+      (input.importType === "EXPENSE" &&
+        (session.permissions.has("finance.voucher.create") || canPostOrClose)) ||
+      (input.importType === "OPENING_BALANCES" && canPostOrClose) ||
+      (input.importType === "MEMBERS" && session.permissions.has("members.member.create"));
+
+    if (!canImportType) {
+      throw new BusinessRuleError("ليس لديك صلاحية تنفيذ هذا النوع من الاستيراد");
     }
     const fy = await requireOpenFiscalYear(tx);
     const fyYear = getFiscalYearEnd();

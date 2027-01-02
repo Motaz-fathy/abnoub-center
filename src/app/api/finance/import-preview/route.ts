@@ -23,10 +23,12 @@ export async function POST(req: Request) {
     if (session.user.mustChangePassword) {
       return NextResponse.json({ ok: false, error: "يجب تغيير كلمة المرور أولاً" }, { status: 403 });
     }
-    if (
-      !session.permissions.has("finance.receipt.post") &&
-      !session.permissions.has("finance.year.close")
-    ) {
+    const canImportAny =
+      session.permissions.has("finance.receipt.create") ||
+      session.permissions.has("finance.voucher.create") ||
+      session.permissions.has("finance.receipt.post") ||
+      session.permissions.has("finance.year.close");
+    if (!canImportAny) {
       return NextResponse.json(
         { ok: false, error: "ليس لديك صلاحية استيراد البيانات" },
         { status: 403 },
@@ -56,6 +58,16 @@ export async function POST(req: Request) {
     if (importType === "MEMBERS" && !session.permissions.has("members.member.create")) {
       return NextResponse.json(
         { ok: false, error: "استيراد الأعضاء يتطلب صلاحية تسجيل العضويات" },
+        { status: 403 },
+      );
+    }
+    if (
+      importType === "OPENING_BALANCES" &&
+      !session.permissions.has("finance.receipt.post") &&
+      !session.permissions.has("finance.year.close")
+    ) {
+      return NextResponse.json(
+        { ok: false, error: "استيراد الأرصدة الافتتاحية مخصص لأمين الصندوق أو رئيس المجلس" },
         { status: 403 },
       );
     }

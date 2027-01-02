@@ -6,6 +6,8 @@ import { ExcelImportClient } from "@/modules/finance/components/ExcelImportClien
 
 export default async function FinanceImportPage() {
   const session = await requirePageSession([
+    "finance.receipt.create",
+    "finance.voucher.create",
     "finance.receipt.post",
     "finance.year.close",
   ]);

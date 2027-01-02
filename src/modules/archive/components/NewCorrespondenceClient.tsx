@@ -413,7 +413,7 @@ export function NewCorrespondenceClient({
                       key={`${f.name}-${idx}`}
                       className="inline-flex items-center gap-1.5 rounded-md border bg-card px-2 py-1 text-[11px]"
                     >
-                      <span className="max-w-[180px] truncate">{f.name}</span>
+                      <span className="max-w-45 truncate">{f.name}</span>
                       <button
                         type="button"
                         onClick={() =>

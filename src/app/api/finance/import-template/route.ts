@@ -11,6 +11,8 @@ export async function GET(req: Request) {
     return NextResponse.json({ error: "يجب تغيير كلمة المرور أولاً" }, { status: 403 });
   }
   if (
+    !session.permissions.has("finance.receipt.create") &&
+    !session.permissions.has("finance.voucher.create") &&
     !session.permissions.has("finance.receipt.post") &&
     !session.permissions.has("finance.year.close")
   ) {
