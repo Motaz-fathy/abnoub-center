@@ -46,5 +46,17 @@
    - [السكريبت](./scripts/07-finance-budget-activities.md) • [الستوري بورد](./storyboards/07-finance-budget-activities.md) • [قائمة الفحص](./recording-checklists/07-checklist.md)
 8. **الدرس 08 — الحسابات والخزينة والبنوك واستيراد بيانات Excel**
    - [السكريبت](./scripts/08-finance-accounts-excel-import.md) • [الستوري بورد](./storyboards/08-finance-accounts-excel-import.md) • [قائمة الفحص](./recording-checklists/08-checklist.md)
+9. **الدرس 09 — المخازن: دليل الأصناف، أذون الإضافة والصرف، واعتماد المستندات**
+   - [السكريبت](./scripts/09-warehouse-items-documents.md) • [الستوري بورد](./storyboards/09-warehouse-items-documents.md) • [قائمة الفحص](./recording-checklists/09-checklist.md)
+10. **الدرس 10 — إدارة العهد المستديمة والجرد المخزني وتقفيل الفروقات**
+    - [السكريبت](./scripts/10-warehouse-custody-counts.md) • [الستوري بورد](./storyboards/10-warehouse-custody-counts.md) • [قائمة الفحص](./recording-checklists/10-checklist.md)
+11. **الدرس 11 — اجتماعات مجلس الإدارة، القرارات، ولوحة المهام والإشعارات**
+    - [السكريبت](./scripts/11-work-meetings-decisions-tasks.md) • [الستوري بورد](./storyboards/11-work-meetings-decisions-tasks.md) • [قائمة الفحص](./recording-checklists/11-checklist.md)
+12. **الدرس 12 — التقارير الخمسة، الطباعة الرسمية، وتصدير ملفات Excel**
+    - [السكريبت](./scripts/12-reports-print-excel-export.md) • [الستوري بورد](./storyboards/12-reports-print-excel-export.md) • [قائمة الفحص](./recording-checklists/12-checklist.md)
+13. **الدرس 13 — إدارة المستخدمين (عربي/إنجليزي)، الأدوار والصلاحيات، والتفويضات**
+    - [السكريبت](./scripts/13-admin-users-roles-delegations.md) • [الستوري بورد](./storyboards/13-admin-users-roles-delegations.md) • [قائمة الفحص](./recording-checklists/13-checklist.md)
+14. **الدرس 14 — إعدادات النظام، السنوات المالية، النسخ الاحتياطي، وسجل التدقيق**
+    - [السكريبت](./scripts/14-admin-settings-backup-audit.md) • [الستوري بورد](./storyboards/14-admin-settings-backup-audit.md) • [قائمة الفحص](./recording-checklists/14-checklist.md)
 
 > راجع [دليل إعداد OBS Studio](./recording-checklists/master-obs-studio-guide.md) و[دليل الهوية البصرية](./assets/visual-identity-kit.md) قبل بدء أول جلسة تسجيل.
