@@ -28,7 +28,7 @@ export default async function DashboardLayout({
       />
       <SidebarInset className="min-w-0 overflow-x-clip bg-background">
         <AppTopbar userName={session.user.fullName} roleLabel={roleLabel} />
-        <main className="mx-auto flex w-full max-w-360 min-w-0 flex-1 flex-col gap-5 p-4 md:p-6">
+        <main className="mx-auto flex w-full max-w-360 min-w-0 flex-1 flex-col gap-3.5 p-3 md:p-4 lg:p-5">
           {children}
         </main>
       </SidebarInset>

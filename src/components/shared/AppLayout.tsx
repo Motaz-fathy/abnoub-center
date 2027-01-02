@@ -22,7 +22,7 @@ export function AppLayout({
   children,
 }: AppLayoutProps) {
   return (
-    <div className="flex min-w-0 flex-1 flex-col gap-5">
+    <div className="flex min-w-0 flex-1 flex-col gap-3.5">
       <PageHeader title={title} description={description} actions={actions} />
       {children}
     </div>

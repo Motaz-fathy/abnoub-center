@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -29,6 +30,7 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarSeparator,
+  useSidebar,
 } from "@/components/ui/sidebar";
 import { PLATFORM_SHORT_NAME } from "@/lib/brand";
 
@@ -168,7 +170,20 @@ export function AppSidebar({
   permissions,
 }: AppSidebarProps) {
   const pathname = usePathname();
+  const { isMobile, setOpenMobile } = useSidebar();
   const permSet = new Set(permissions);
+
+  useEffect(() => {
+    if (isMobile) {
+      setOpenMobile(false);
+    }
+  }, [pathname, isMobile, setOpenMobile]);
+
+  const handleMobileNavClick = () => {
+    if (isMobile) {
+      setOpenMobile(false);
+    }
+  };
 
   const visibleGroups = NAV_GROUPS.map((group) => ({
     ...group,
@@ -184,6 +199,7 @@ export function AppSidebar({
       <SidebarHeader className="px-3 py-3">
         <Link
           href="/"
+          onClick={handleMobileNavClick}
           className="flex items-center gap-2.5 rounded-md px-1 py-0.5 transition-colors hover:bg-sidebar-accent/60 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0"
         >
           <div className="relative flex size-8 shrink-0 items-center justify-center rounded-md bg-primary text-xs font-bold text-primary-foreground shadow-xs">
@@ -229,10 +245,10 @@ export function AppSidebar({
                         />
                       )}
                       <SidebarMenuButton
-                        render={<Link href={item.href} />}
+                        render={<Link href={item.href} onClick={handleMobileNavClick} />}
                         isActive={isActive}
                         tooltip={item.label}
-                        className="h-9 rounded-md px-2.5 text-[13px] font-medium transition-colors data-[active=true]:bg-sidebar-accent data-[active=true]:font-semibold data-[active=true]:text-sidebar-accent-foreground"
+                        className="h-8 rounded-md px-2.5 text-[13px] font-medium transition-colors data-[active=true]:bg-sidebar-accent data-[active=true]:font-semibold data-[active=true]:text-sidebar-accent-foreground"
                       >
                         <item.icon className="size-4 shrink-0 opacity-85" />
                         <span className="truncate">{item.label}</span>
@@ -255,7 +271,7 @@ export function AppSidebar({
               tooltip="تغيير كلمة المرور"
               className="h-auto rounded-md px-2 py-2 hover:bg-sidebar-accent/70"
               isActive={pathname === "/change-password"}
-              render={<Link href="/change-password" />}
+              render={<Link href="/change-password" onClick={handleMobileNavClick} />}
             >
               <div className="flex size-7 shrink-0 items-center justify-center rounded-md bg-primary/12 text-xs font-semibold text-primary">
                 {userName.charAt(0)}

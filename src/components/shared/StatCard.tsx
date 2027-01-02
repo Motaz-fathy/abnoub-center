@@ -19,10 +19,10 @@ const TONE_CLASSES: Record<NonNullable<StatCardProps["tone"]>, string> = {
 
 export function StatCard({ icon: Icon, label, value, hint, tone = "default" }: StatCardProps) {
   return (
-    <div className="flex items-start justify-between gap-3 rounded-lg border border-border/90 bg-card p-4 shadow-[0_1px_2px_rgba(20,27,24,0.03)] transition-colors hover:border-border">
-      <div className="min-w-0 space-y-1">
+    <div className="flex items-start justify-between gap-2.5 rounded-lg border border-border/90 bg-card p-3 shadow-[0_1px_2px_rgba(20,27,24,0.03)] transition-colors hover:border-border">
+      <div className="min-w-0 space-y-0.5">
         <p className="text-xs font-medium text-muted-foreground">{label}</p>
-        <p className="text-xl font-semibold tracking-tight text-foreground tabular-nums sm:text-2xl">
+        <p className="text-lg font-semibold tracking-tight text-foreground tabular-nums sm:text-xl">
           {value}
         </p>
         {hint && (
@@ -33,7 +33,7 @@ export function StatCard({ icon: Icon, label, value, hint, tone = "default" }: S
       </div>
       <div
         className={cn(
-          "flex size-9 shrink-0 items-center justify-center rounded-md [&_svg]:size-4",
+          "flex size-8 shrink-0 items-center justify-center rounded-md [&_svg]:size-4",
           TONE_CLASSES[tone],
         )}
       >

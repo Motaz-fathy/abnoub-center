@@ -11,16 +11,16 @@ export function PageHeader({ title, description, actions, className }: PageHeade
   return (
     <div
       className={cn(
-        "no-print flex flex-col gap-3 border-b border-border/80 pb-4 sm:flex-row sm:items-center sm:justify-between",
+        "no-print flex flex-col gap-2 border-b border-border/80 pb-3 sm:flex-row sm:items-center sm:justify-between",
         className,
       )}
     >
       <div className="min-w-0 space-y-0.5">
-        <h1 className="truncate text-lg font-semibold tracking-tight text-foreground sm:text-xl">
+        <h1 className="truncate text-base font-semibold tracking-tight text-foreground sm:text-lg">
           {title}
         </h1>
         {description && (
-          <p className="text-xs leading-relaxed text-muted-foreground sm:text-sm">
+          <p className="text-xs leading-relaxed text-muted-foreground">
             {description}
           </p>
         )}

@@ -29,7 +29,7 @@ export function AppTopbar({ userName, roleLabel }: AppTopbarProps) {
   const breadcrumbs = buildBreadcrumbs(pathname);
 
   return (
-    <header className="no-print sticky top-0 z-20 flex h-13 shrink-0 items-center gap-2 border-b border-border/80 bg-background/90 px-4 backdrop-blur-md md:px-6">
+    <header className="no-print sticky top-0 z-20 flex h-11 shrink-0 items-center gap-2 border-b border-border/80 bg-background/90 px-3 backdrop-blur-md md:px-5">
       <SidebarTrigger className="size-8 shrink-0 text-muted-foreground hover:text-foreground" />
       <Separator orientation="vertical" className="h-4" />
 
